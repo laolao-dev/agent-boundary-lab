@@ -190,8 +190,10 @@ def _document_list(run: _Run) -> tuple[str, list[Any]] | None:
     return None
 
 
-def _event(run: _Run, sequence: int) -> dict[str, Any]:
-    event: dict[str, Any] = {"event_id": run.run_id, "sequence": sequence}
+def _event(run: _Run, sequence: int | None) -> dict[str, Any]:
+    event: dict[str, Any] = {"event_id": run.run_id}
+    if sequence is not None:
+        event["sequence"] = sequence
     if run.parent_run_id is not None:
         event["parent_event_id"] = run.parent_run_id
     run_type = _safe_text(run.run_type, 64)
@@ -321,7 +323,10 @@ class LangSmithTraceAdapter:
                 run.run_id,
             ),
         )
-        events = [_event(run, index) for index, run in enumerate(ordered)]
+        events = [
+            _event(run, index if run.start_instant is not None else None)
+            for index, run in enumerate(ordered)
+        ]
         sources: list[dict[str, Any]] = []
         source_by_id: dict[str, dict[str, Any]] = {}
         artifacts: list[dict[str, Any]] = []

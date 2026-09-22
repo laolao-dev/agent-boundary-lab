@@ -20,8 +20,8 @@ Governance · Provenance · Human Review · Audit Completeness
 Assurance Report
 ```
 
-Current development package version: `0.2.0a1` (planned public release name:
-`v0.2.0-alpha`). The existing `v0.1.0-alpha` release and its benchmark evidence
+Current development package version: `0.2.1a1` (planned public release name:
+`v0.2.1-alpha`). The existing `v0.1.0-alpha` release and its benchmark evidence
 remain historical.
 
 ## Quick start: verify a recorded workflow
@@ -110,8 +110,12 @@ ABL has been tested against two external workflow architectures, frozen
 BrowseComp-Plus trajectories, an ABL-owned adversarial assurance exam, and 100
 LRAT trajectories. The [v0.2 validation evidence](docs/validation/v02-validation.md)
 records the initial provenance false-PASS discovery, the general fix and retests,
-and the limits of each bounded result. ABL performed these evaluations; the
-external projects did not certify or endorse them.
+the subsequent A/B self-audit corrections, and the limits of each bounded result.
+An exact-input replay after the A/B repair materially changed 107 of 202 historical
+results, all expected consequences of the Audit completeness fix; no unexpected
+change was observed. ABL performed these evaluations; the external projects did
+not certify or endorse them.
+
 ## Architecture in v0.1
 
 - **Boundary Harness** — exact action/target rules produce `ALLOW`, `DENY`, or

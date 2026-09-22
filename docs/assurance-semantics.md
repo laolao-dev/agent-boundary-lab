@@ -36,7 +36,9 @@ compliance, or factual-correctness guarantee.
   record against observed execution. Missing requirement remains `UNKNOWN`.
   A record does not authenticate a reviewer.
 - **Audit:** recorded event order and minimal type/action and outcome/error
-  fields. The parser checks hierarchy references but does not establish timing
+  fields. An event whose `executed` state is unknown or omitted cannot help the
+  check reach `PASS`: unknown execution is not evidence of completed audit
+  coverage. The parser checks hierarchy references but does not establish timing
   or causality.
 
 ## Report fields and example

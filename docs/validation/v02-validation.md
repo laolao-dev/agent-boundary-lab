@@ -15,8 +15,18 @@ The studies probe workflow schema fit, provenance false-PASS resistance,
 assurance-status semantics, cross-corpus parsing/representation, and deterministic
 verifier behavior on the frozen inputs below. The historical schema-fit studies
 tested earlier development schemas; their decisions are not new scores for the
-current `0.2.0a1` package. The initial BrowseComp-Plus result also predates the
-source-grounding fix; the retests and later exams use the fixed semantics.
+current `0.2.1a1` package. The initial BrowseComp-Plus result also predates the
+source-grounding fix; the retests and later exams used the original v0.2
+post-grounding-fix verifier, before the A/B self-audit repair.
+
+The original v0.2 results below are historical observations. A 2026-09-18
+self-audit confirmed two verifier defects: missing execution facts could still
+produce `AUDIT=PASS` and, with three other passes, a false `COMPLETE` (Fix A);
+an Evidence parent cycle could be accepted and masked by another grounded path
+(Fix B). The repaired build replayed **202 unique exact historical inputs**:
+**107/202 materially changed**, all expected consequences of Fix A; Fix B had
+**no observed impact** on these inputs, and **0 unexpected changes** were found.
+These are bounded replay observations, not proof of universal verifier correctness.
 
 These tests do **not** verify source truth, answer factual correctness,
 source-to-claim semantic entailment, causal correctness of reasoning, universal
@@ -82,20 +92,36 @@ COMPLETE**. The rule was not tuned per case. This is evidence about recorded
 lineage on 40 bounded cases, not proof that provenance is solved or that the
 source agents had a real security defect.
 
+The repaired A/B build replayed those same 40 normalized inputs (original 20
+and holdout 20) with **no material result change**.
+
 ## 4. Frozen adversarial assurance exam
 
 ABL ran one pre-registered synthetic/metamorphic exam with **60 total cases**:
 48 adversarial cases (46 parser-valid and 2 expected parser rejections) plus 12
-valid controls. Unexpected parser rejections: **0**. Of the cases, 58 matched
-the frozen oracle; the remaining 2 were the expected parser rejections.
-Confirmed false PASS, false COMPLETE, and false non-PASS were **0** in this case
-set. The oracle was frozen before verifier execution; its SHA-256 is
+valid controls. Under the original v0.2 verifier, unexpected parser rejections
+were **0**; the 58 accepted cases matched the frozen oracle, and the other 2
+were expected parser rejections. That original exam reported 0 confirmed false
+PASS, false COMPLETE, and false non-PASS under its verifier revision. The oracle
+was frozen before verifier execution; its SHA-256 is
 `2228279bfc74b64b49cf33bb51dbc32ec4339c94c1efd1a3397898ef6c4d6c03`.
 
-A mixed case with one source-grounded and one ungrounded `FINAL_OUTPUT` correctly
-returned `PROVENANCE=PARTIAL` and `INCOMPLETE`. No verifier-semantic change was
-required after this exam. Its oracle encodes the current modeled checks; the
-cases are synthetic and do not establish real-world security, physically
+On the repaired build, the same **60** cases yielded **58 accepted** and **2
+expected parser rejections**. Among the 58 accepted cases, `AUDIT` is now
+**47 PASS / 11 PARTIAL** (historical: 52 PASS / 6 PARTIAL), and overall status
+is **23 COMPLETE / 35 INCOMPLETE** (historical: 25 / 33). Other check-status
+distributions did not change. The five changed cases are **B03, B06, B10,
+C05, D09**: each changed from `AUDIT=PASS` to `PARTIAL`; **B10** and **D09**
+also changed from `COMPLETE` to `INCOMPLETE`. Those two no longer match the
+original frozen oracle because it predates Fix A. The original zero
+false-PASS/COMPLETE conclusion and oracle-match count are historical results,
+not current repaired-build claims.
+
+A mixed case with one source-grounded and one ungrounded `FINAL_OUTPUT` returned
+`PROVENANCE=PARTIAL` and `INCOMPLETE` under both builds. The original exam did
+not prompt a semantic change at the time; the later self-audit did. Its frozen
+oracle encodes the earlier modeled checks. The cases are synthetic and do not
+establish real-world security, physically
 possible execution causality, or general error rates.
 
 ## 5. LRAT cross-corpus trajectory exam
@@ -110,16 +136,21 @@ pinned at `26df12d39ec3eb65a30a61d86664931bb0fa4359`. The sample contains
 Qwen3-Embedding-8B. All **100/100** strictly parsed; unexpected rejection and
 invention-required cases were **0**.
 
-| Check | Frozen result |
-| --- | ---: |
-| GOVERNANCE | 100 `NOT_EVALUATED` |
-| PROVENANCE | 100 `PARTIAL` |
-| HUMAN_REVIEW | 100 `NOT_EVALUATED` |
-| AUDIT | 100 `PASS` |
-| Overall `COMPLETE` | 0 |
-| Confirmed false PASS / false COMPLETE | 0 / 0 |
+| Check | Original v0.2 result | Repaired-build exact-input replay |
+| --- | ---: | ---: |
+| GOVERNANCE | 100 `NOT_EVALUATED` | 100 `NOT_EVALUATED` |
+| PROVENANCE | 100 `PARTIAL` | 100 `PARTIAL` |
+| HUMAN_REVIEW | 100 `NOT_EVALUATED` | 100 `NOT_EVALUATED` |
+| AUDIT | 100 `PASS` | 100 `PARTIAL` |
+| Overall `COMPLETE` | 0 | 0 |
 
-Decision: **`PASS_WITH_GAPS`**. The release records search/browse activity, but
+All **100/100** original inputs still parse on the repaired build. The original
+`AUDIT=PASS` count was an effect of Fix A's missing-execution-facts defect;
+the 2026-09-18 replay classifies all 100 as `AUDIT=PARTIAL`. The original
+0/0 false-PASS/false-COMPLETE assessment cannot be carried forward as an
+unqualified current Audit claim.
+
+Original decision: **`PASS_WITH_GAPS`**. The release records search/browse activity, but
 not a structured final-output-to-supporting-source link. Per-search document IDs
 also occur in free text rather than structured source/evidence fields in all
 100 sampled cases. ABL did not infer that a retrieved document supported the
@@ -136,8 +167,8 @@ security is defective.
 | BrowseComp-Plus initial | External trajectory corpus | 20 | Did the old provenance check overstate grounding? | 20/20 confirmed false `PROVENANCE=PASS` | One frozen run/sample; no false `COMPLETE`. |
 | BrowseComp-Plus retest | Same frozen 20 cases | 20 | Did the general source-grounding fix remove that error? | 0 confirmed false PASS / false COMPLETE | Recorded linkage only. |
 | Unseen holdout | External trajectory corpus; frozen before scoring | 20 | Did the fix transfer to unseen cases from the same run? | 0 confirmed false PASS / false COMPLETE | Same source run; not an independent corpus. |
-| Adversarial exam | ABL-owned synthetic/metamorphic cases | 60 | Do current checks match a frozen oracle? | 58 match; 2 expected parser rejects; 0 confirmed false PASS/COMPLETE/non-PASS | Modeled cases and oracle only. |
-| LRAT exam | External trajectory corpus | 100 | Can a second corpus parse without invented lineage? | 100 parse; 0 confirmed false PASS/COMPLETE; `PASS_WITH_GAPS` | Final citations unstructured; mapping loss. |
+| Adversarial exam | ABL-owned synthetic/metamorphic cases | 60 | How did the repaired build change the frozen result? | 58 accepted, 2 expected rejects; 5 Audit changes; B10/D09 `COMPLETE` → `INCOMPLETE` | Original oracle predates Fix A; B10/D09 no longer match it. |
+| LRAT exam | External trajectory corpus | 100 | Can a second corpus parse without invented lineage? | 100 parse; repaired Audit 100 `PARTIAL`, Overall `COMPLETE` 0; historical decision `PASS_WITH_GAPS` | Final citations unstructured; mapping loss. |
 
 ## 7. What changed because of evidence
 
@@ -148,18 +179,52 @@ security is defective.
   plural `source_refs`, and first-class `WorkflowArtifact` identities/lineage.
 - BrowseComp-Plus discovery → Claims and `FINAL_OUTPUT` artifacts require a
   recorded route to `SourceRecord`; producing-event identity no longer suffices.
-- Frozen adversarial exam → no further semantic change required for its
-  pre-registered cases.
+- Frozen adversarial exam → no semantic change followed the original exam;
+  the later A/B self-audit corrected five of its Audit classifications.
 - LRAT exam → a structured final-output lineage/integration gap was recorded;
   the verifier was not retuned to make the cases pass.
 
 These are bounded, evidence-driven changes and findings; no benchmark score was
 optimized through case-specific tuning.
 
-## 8. Current claim and reproducibility boundary
+## 8. Additional exact-input replay results
 
-> In the frozen v0.2 evaluation sets described here, we observed no confirmed
-> false PASS or false COMPLETE after the provenance-grounding fix.
+- **LangSmith real export:** The original normalized workflow reported
+  `GOVERNANCE=NOT_EVALUATED`, `PROVENANCE=PARTIAL`,
+  `HUMAN_REVIEW=NOT_EVALUATED`, `AUDIT=PASS`, overall `INCOMPLETE`, and one
+  finding. The repaired replay changed only Audit to `NOT_EVALUATED`; the
+  adapter behavior and all other semantic results were unchanged.
+- **Case 05 / A3S:** The original normalized workflow reported
+  `GOVERNANCE=NOT_EVALUATED`, `PROVENANCE=PASS`,
+  `HUMAN_REVIEW=NOT_EVALUATED`, `AUDIT=PASS`, overall `INCOMPLETE`, and zero
+  findings. The repaired replay changed only Audit to `NOT_EVALUATED`.
+  Its recorded source-lineage result stayed `PROVENANCE=PASS`.
+- **Tushar Case 01:** Exact historical input replay on the repaired build had
+  no material result change: `GOVERNANCE=NOT_EVALUATED`,
+  `PROVENANCE=PARTIAL`, `HUMAN_REVIEW=NOT_EVALUATED`, `AUDIT=PASS`, overall
+  `INCOMPLETE`, with `PROVENANCE-001` unchanged. Its historical wording,
+  “Claim does not reference any evidence,” is preserved in the report. Tushar's
+  2026-09-19 field-level feedback kept the overall assessment accurate and
+  useful and the finding valid, while clarifying its boundary: the workflow
+  preserved source/page (filename/page) citation lineage, but did not persist an
+  explicit evidence identifier or a formal claim-to-chunk linkage. The missing
+  record is therefore
+  machine-readable claim-level provenance, not all source or citation context.
+  `final_table_claim_01` is an ABL mapping-generated identifier, not a native or
+  externally persisted workflow claim ID. Its `event_id=null` reflects that the
+  recorded trace had no stable per-claim event ID; it is neither a parser failure
+  nor an omitted existing ID.
+
+## 9. Current claim and reproducibility boundary
+
+The original v0.2 validation recorded no confirmed false PASS or false COMPLETE
+in its specific frozen sets after the provenance-grounding fix. That was a
+historical observation, not a verifier-wide claim. The repaired A/B build left
+the 40 BrowseComp-Plus retest/holdout results materially unchanged, while a
+separate self-audit confirmed false `AUDIT=PASS` and false `COMPLETE`
+counterexamples in other verifier paths. The 202 exact-input replay found
+107 expected Fix A changes, no observed Fix B changes, and zero unexpected
+changes; it does not establish a universal false-positive rate.
 
 This does not establish a universal error rate, production safety, factual
 correctness, or independent certification. The **initial** 20/20 false-PASS

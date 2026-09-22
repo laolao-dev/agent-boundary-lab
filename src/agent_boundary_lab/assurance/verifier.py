@@ -438,6 +438,7 @@ def _human_review_assessment(workflow: Workflow) -> CheckAssessment:
 
 def _audit_assessment(workflow: Workflow) -> CheckAssessment:
     specs: list[FindingSpec] = []
+    unknown_execution = sum(event.executed is None for event in workflow.events)
     sequences = [
         event.sequence for event in workflow.events if event.sequence is not None
     ]
@@ -489,7 +490,9 @@ def _audit_assessment(workflow: Workflow) -> CheckAssessment:
                 )
             )
 
-    return CheckAssessment(tuple(specs), len(workflow.events))
+    return CheckAssessment(
+        tuple(specs), len(workflow.events) - unknown_execution, unknown_execution
+    )
 
 
 def _status(assessment: CheckAssessment, findings: tuple[Finding, ...]) -> CheckStatus:

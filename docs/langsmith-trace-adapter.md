@@ -17,4 +17,6 @@ The adapter does not prove source truth, factual correctness, semantic entailmen
 
 **Real-export compatibility was validated with one ABL-owned test trace exported as JSONL by the official LangSmith `trace export --full` command.** `abl import langsmith` succeeded, and `abl verify` produced an Assurance Report with the expected `INCOMPLETE` result (exit 1). This validation found one format difference, a blank `status` on completed runs; the adapter fix has a synthetic regression test. The checked-in `tests/fixtures/langsmith_trace_synthetic.jsonl` is synthetic test data, not the real export.
 
+For that exact historical normalized input, the original v0.2 verifier reported `GOVERNANCE=NOT_EVALUATED`, `PROVENANCE=PARTIAL`, `HUMAN_REVIEW=NOT_EVALUATED`, `AUDIT=PASS`, overall `INCOMPLETE`, and one finding. The 2026-09-18 repaired-build replay changed only `AUDIT` to `NOT_EVALUATED`; the other check statuses, overall status, and finding stayed the same. This is a verifier Audit semantics correction, not an adapter defect.
+
 This single-trace validation does not establish compatibility with every LangSmith trace. Missing governance, human review, and final-output-to-source lineage remain unknown, `NOT_EVALUATED`, or `PARTIAL` as determined by the verifier; the adapter does not infer them. This adapter is not production-ready.

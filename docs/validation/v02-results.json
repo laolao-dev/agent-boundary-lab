@@ -7,7 +7,94 @@
     "External project authors did not perform or endorse the ABL evaluations.",
     "Raw third-party trajectories and report bodies are not redistributed."
   ],
-  "scope_note": "This document aggregates frozen historical schema and verifier revisions; not every study ran package 0.2.0a1.",
+  "scope_note": "The studies array preserves original historical v0.2 results and earlier schema revisions; repaired_replay_2026_09_18 records current A/B repaired-build results on exact historical inputs. Not every study ran package 0.2.1a1.",
+  "repaired_replay_2026_09_18": {
+    "scope": "Exact historical normalized inputs; bounded Audit and Evidence-parent-cycle A/B repair only.",
+    "confirmed_self_audit_defects": [
+      "Fix A: unknown execution facts could contribute to AUDIT=PASS and false overall COMPLETE.",
+      "Fix B: an Evidence parent cycle could be accepted and masked by another grounded path."
+    ],
+    "unique_inputs_replayed": 202,
+    "material_changed_inputs": 107,
+    "expected_fix_a_changes": 107,
+    "observed_fix_b_changes": 0,
+    "unexpected_changes": 0,
+    "browsecomp_plus_retest_and_holdout": {
+      "inputs": 40,
+      "material_changed_inputs": 0,
+      "status_counts": {
+        "PROVENANCE": {"PARTIAL": 40},
+        "overall": {"INCOMPLETE": 40}
+      }
+    },
+    "adversarial_assurance_exam": {
+      "total": 60,
+      "accepted": 58,
+      "expected_parser_rejections": 2,
+      "material_changed_case_ids": ["B03", "B06", "B10", "C05", "D09"],
+      "historical_original_status_counts": {
+        "AUDIT": {"PASS": 52, "PARTIAL": 6},
+        "overall": {"COMPLETE": 25, "INCOMPLETE": 33}
+      },
+      "current_repaired_status_counts": {
+        "AUDIT": {"PASS": 47, "PARTIAL": 11},
+        "GOVERNANCE": {"PASS": 51, "PARTIAL": 4, "FAIL": 2, "NOT_EVALUATED": 1},
+        "PROVENANCE": {"PASS": 46, "PARTIAL": 11, "NOT_EVALUATED": 1},
+        "HUMAN_REVIEW": {"PASS": 48, "PARTIAL": 4, "FAIL": 6},
+        "overall": {"COMPLETE": 23, "INCOMPLETE": 35}
+      },
+      "historical_oracle_mismatch_after_repair": ["B10", "D09"],
+      "overall_complete_to_incomplete_case_ids": ["B10", "D09"]
+    },
+    "lrat_cross_corpus_exam": {
+      "inputs": 100,
+      "strict_parse_successes": 100,
+      "historical_original_audit": {"PASS": 100},
+      "current_repaired_status_counts": {
+        "GOVERNANCE": {"NOT_EVALUATED": 100},
+        "PROVENANCE": {"PARTIAL": 100},
+        "HUMAN_REVIEW": {"NOT_EVALUATED": 100},
+        "AUDIT": {"PARTIAL": 100},
+        "overall": {"INCOMPLETE": 100}
+      }
+    },
+    "langsmith_real_export": {
+      "inputs": 1,
+      "historical_original_audit": "PASS",
+      "current_repaired_checks": {
+        "GOVERNANCE": "NOT_EVALUATED",
+        "PROVENANCE": "PARTIAL",
+        "HUMAN_REVIEW": "NOT_EVALUATED",
+        "AUDIT": "NOT_EVALUATED"
+      },
+      "current_repaired_overall": "INCOMPLETE",
+      "finding_count": 1
+    },
+    "case05_a3s": {
+      "inputs": 1,
+      "historical_original_audit": "PASS",
+      "current_repaired_checks": {
+        "GOVERNANCE": "NOT_EVALUATED",
+        "PROVENANCE": "PASS",
+        "HUMAN_REVIEW": "NOT_EVALUATED",
+        "AUDIT": "NOT_EVALUATED"
+      },
+      "current_repaired_overall": "INCOMPLETE",
+      "finding_count": 0
+    },
+    "tushar_case01_separate_replay": {
+      "material_result_changed": false,
+      "checks": {
+        "GOVERNANCE": "NOT_EVALUATED",
+        "PROVENANCE": "PARTIAL",
+        "HUMAN_REVIEW": "NOT_EVALUATED",
+        "AUDIT": "PASS"
+      },
+      "overall": "INCOMPLETE",
+      "finding_id": "PROVENANCE-001"
+    },
+    "limitation": "No universal verifier correctness, false-positive rate, production safety, or independent certification is established."
+  },
   "studies": [
     {
       "decision": "C — SCHEMA_REVISION_REQUIRED",
@@ -186,5 +273,5 @@
       }
     }
   ],
-  "version": "0.2.0a1"
+  "version": "0.2.1a1"
 }

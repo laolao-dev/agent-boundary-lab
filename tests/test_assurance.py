@@ -450,6 +450,27 @@ def test_artifact_cycle_is_rejected() -> None:
         parse_workflow(data)
 
 
+def test_self_parent_evidence_is_rejected() -> None:
+    data = _clean_workflow()
+    _nested(data, "evidence", 1)["parent_evidence_refs"] = ["summary"]
+
+    with pytest.raises(WorkflowValidationError, match="cycle"):
+        parse_workflow(data)
+
+
+def test_dangling_evidence_parent_retains_provenance_finding() -> None:
+    data = _clean_workflow()
+    _nested(data, "evidence", 1)["parent_evidence_refs"] = ["missing-evidence"]
+
+    report = _verify(data)
+
+    assert _check(report, CheckName.PROVENANCE).status is CheckStatus.PARTIAL
+    assert any(
+        "parent evidence that does not exist" in finding.message
+        for finding in _findings(report, CheckName.PROVENANCE)
+    )
+
+
 def test_self_parent_artifact_is_rejected() -> None:
     data = _clean_workflow()
     data["artifacts"] = [

@@ -58,6 +58,39 @@ def test_root_children_types_and_safe_io_are_preserved() -> None:
     assert workflow.events[3].observation == "status=success; output field present"
 
 
+@pytest.mark.parametrize(
+    "run_order",
+    [("run_z", "run_a"), ("run_a", "run_z")],
+)
+def test_missing_order_evidence_does_not_create_sequence(
+    tmp_path: Path, run_order: tuple[str, str]
+) -> None:
+    rows = {
+        "run_z": {
+            "run_id": "run_z",
+            "trace_id": "run_z",
+            "parent_run_id": None,
+            "name": "root_chain",
+            "run_type": "chain",
+        },
+        "run_a": {
+            "run_id": "run_a",
+            "trace_id": "run_z",
+            "parent_run_id": "run_z",
+            "name": "child_tool",
+            "run_type": "tool",
+        },
+    }
+    path = _write_rows(
+        tmp_path / "missing-order.jsonl", [rows[run_id] for run_id in run_order]
+    )
+
+    workflow = LangSmithTraceAdapter().import_file(path)
+
+    assert {event.event_id for event in workflow.events} == {"run_a", "run_z"}
+    assert all(event.sequence is None for event in workflow.events)
+
+
 def test_candidate_source_is_not_supporting_evidence() -> None:
     workflow = LangSmithTraceAdapter().import_file(FIXTURE)
     assert len(workflow.sources) == 1

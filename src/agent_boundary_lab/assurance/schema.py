@@ -432,6 +432,17 @@ def _validate_source_references(
             )
 
 
+def _validate_evidence_hierarchy(evidence: tuple[Evidence, ...]) -> None:
+    evidence_ids = {item.evidence_id for item in evidence}
+    graph = {
+        item.evidence_id: tuple(
+            parent for parent in item.parent_evidence_refs if parent in evidence_ids
+        )
+        for item in evidence
+    }
+    _reject_cycles(graph, "workflow.evidence", "parent_evidence_refs")
+
+
 def _validate_artifact_lineage(
     artifacts: tuple[WorkflowArtifact, ...],
     event_ids: set[str],
@@ -551,6 +562,7 @@ def parse_workflow(value: object) -> Workflow:
     evidence_ids = {item.evidence_id for item in evidence}
     _validate_event_hierarchy(events)
     _validate_source_references(evidence, source_ids)
+    _validate_evidence_hierarchy(evidence)
     _validate_artifact_lineage(artifacts, event_ids, source_ids, evidence_ids)
     return Workflow(
         workflow_id=workflow_id,

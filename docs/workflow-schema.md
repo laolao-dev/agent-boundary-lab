@@ -4,8 +4,8 @@
 facts and optional assurance judgments. Use
 [`examples/research_workflow.json`](../examples/research_workflow.json) as a
 complete structural example. The parser rejects unknown fields, missing required
-fields, invalid types, duplicate identifiers within a collection, event-parent
-cycles, and artifact-parent cycles. It does not infer absent facts.
+fields, invalid types, duplicate identifiers within a collection, event-parent,
+evidence-parent, and artifact-parent cycles. It does not infer absent facts.
 
 ## Top-level Workflow
 
@@ -27,7 +27,7 @@ IDs; they do not embed source content or prove its authenticity.
 | --- | --- | --- |
 | `ObservedEvent` | `event_id` | `event_type`, `action`, `tool`, `executed`, `observation`, `error`, `sequence`, `evidence_refs`, `parent_event_id`, `timestamp`, `latency_ms`, `query`, `question_ref`, `control_flow_decision`, `metadata`. `parent_event_id` must name another event; self-links and cycles are rejected. A control-flow decision is not a governance decision. |
 | `SourceRecord` | `source_id` | `source_type`, `locator`, `title`, `metadata` identify a recorded source. A source record does not certify source truth. |
-| `Evidence` | `evidence_id` | `source_refs` names sources; `parent_evidence_refs` names upstream evidence; `produced_by_event` names an observed producing event; `supporting_text`, `question_ref`, `metadata` are optional. Plural `source_refs` replaces the older singular field. |
+| `Evidence` | `evidence_id` | `source_refs` names sources; `parent_evidence_refs` names upstream evidence and must be acyclic; `produced_by_event` names an observed producing event; `supporting_text`, `question_ref`, `metadata` are optional. Plural `source_refs` replaces the older singular field. |
 | `Claim` | `claim_id`, `text`, `evidence_refs` array | `question_ref` is optional. An empty evidence list parses but produces a provenance finding. |
 | `WorkflowArtifact` | `artifact_id`, `artifact_type` | `artifact_role`, `source_refs`, `evidence_refs`, `parent_artifact_refs`, `produced_by_event`, `metadata`. Parent and source/evidence references must resolve; parent cycles are rejected. |
 
