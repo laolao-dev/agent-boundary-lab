@@ -20,9 +20,8 @@ Governance · Provenance · Human Review · Audit Completeness
 Assurance Report
 ```
 
-Current development package version: `0.2.1a1` (planned public release name:
-`v0.2.1-alpha`). The existing `v0.1.0-alpha` release and its benchmark evidence
-remain historical.
+Current public prerelease: `v0.2.1-alpha` (package version `0.2.1a1`). The existing
+`v0.1.0-alpha` release and its benchmark evidence remain historical.
 
 ## Quick start: verify a recorded workflow
 
