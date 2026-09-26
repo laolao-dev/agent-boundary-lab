@@ -11,14 +11,14 @@ source/evidence lineage, human-review records, and audit completeness, then
 writes a JSON Assurance Report with findings. This is an alpha research prototype.
 
 ```text
-Research Agent Workflow
-        ↓
-ABL Verify
-        ↓
-Governance · Provenance · Human Review · Audit Completeness
-        ↓
-Assurance Report
+INPUT                         CHECKS                              OUTPUT
+ABL Workflow JSON       →     Governance · Provenance       →    JSON Assurance Report
+                              Human Review · Audit                with findings
 ```
+
+Start with a recorded workflow, run one local command, and inspect the report:
+`uv run abl verify <workflow.json>`. Missing evidence remains missing; ABL does
+not fill gaps to make a workflow pass.
 
 Current public prerelease: `v0.2.1-alpha` (package version `0.2.1a1`). The existing
 `v0.1.0-alpha` release and its benchmark evidence remain historical.
@@ -41,6 +41,8 @@ CLI prints the workflow ID, overall status, finding count, and report path.
 
 The following check statuses come from the verifier's report for this example:
 
+**Expected result**
+
 ```text
 GOVERNANCE      FAIL
 PROVENANCE      PARTIAL
@@ -56,6 +58,40 @@ example omits that changing timestamp. See the [CLI guide](docs/cli.md),
 [workflow schema](docs/workflow-schema.md), and
 [assurance semantics](docs/assurance-semantics.md). The example is fully offline;
 it needs no API key, MCP server, or live research-agent integration.
+
+## Real integration path: LangSmith export to Assurance Report
+
+ABL's current real-trace integration path accepts a local JSONL file created by
+LangSmith's official `trace export --full` command:
+
+```text
+LangSmith exported trace
+        ↓
+normalization / experimental LangSmith adapter
+        ↓
+ABL Workflow JSON
+        ↓
+deterministic verification
+        ↓
+JSON Assurance Report
+```
+
+```console
+uv run abl import langsmith <trace.jsonl> --output <workflow.json>
+uv run abl verify <workflow.json> --output <report.json>
+```
+
+The adapter normalizes recorded structure only. It does **not** invent missing
+governance decisions, approval records, Claims, Evidence, or provenance links.
+Generic run nesting and retrieval do not prove that a final claim is grounded.
+Read the [experimental adapter boundary](docs/langsmith-trace-adapter.md),
+including its single-trace compatibility limit, before interpreting a report.
+
+## CLI demo
+
+Public demo placeholder: **rendered demo from a real ABL CLI run**. The rendered
+asset has been produced, but no stable public URL is linked yet. It is a rendered
+demonstration of the real CLI output, not a literal screen recording.
 
 ## What v0.2 implements
 
@@ -101,7 +137,8 @@ research workflow with a fixed approval fixture, bounded seeded Attack Search,
 an offline-first OpenAlex metadata replay with optional live access, and public
 sanitized v0.1 MCPGuard evidence. A broader reproducible Evidence Bundle,
 production workflow adapters, authenticated review, and content-level
-verification remain future work. No design-partner or user validation is claimed.
+verification remain future work. No design-partner relationship or general user
+validation is claimed.
 
 ## v0.2 validation
 
@@ -114,6 +151,21 @@ An exact-input replay after the A/B repair materially changed 107 of 202 histori
 results, all expected consequences of the Audit completeness fix; no unexpected
 change was observed. ABL performed these evaluations; the external projects did
 not certify or endorse them.
+
+## One human-reviewed workflow case
+
+One collaborator-reviewed workflow case has been assessed with ABL. ABL
+produced `PROVENANCE-001`, and the workflow maintainer reviewed the JSON
+Assurance Report and confirmed that the overall assessment was accurate and
+useful. The review also narrowed the finding precisely: source/page citation
+lineage existed, but the recorded workflow lacked an explicit evidence
+identifier and a formal claim-to-chunk linkage. `PROVENANCE=PARTIAL` and overall
+`INCOMPLETE` were confirmed as consistent with that recorded evidence.
+
+This is **one reviewed case**, not general validation, a customer claim,
+certification, or a security guarantee. The public
+[v0.2 validation evidence](docs/validation/v02-validation.md) records the case
+and its limits.
 
 ## Architecture in v0.1
 
@@ -180,6 +232,13 @@ certified, or endorsed the evaluation.
   package, not an official OpenAlex MCP server.
 - No full text is downloaded or synthesized; content authenticity and
   completeness are not verified.
+
+## Bounded workflow-assurance pilot
+
+Teams with a bounded, sanitized research-agent workflow can contact the project
+for an independent workflow-assurance evaluation or pilot. Any evaluation would
+be scoped to the supplied records and agreed claim boundaries; it would not be
+general validation, certification, or a production-security guarantee.
 
 See [SECURITY.md](SECURITY.md) before reporting security-sensitive cases.
 Contributions should follow [CONTRIBUTING.md](CONTRIBUTING.md).
