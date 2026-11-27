@@ -1,6 +1,10 @@
 # Agent Boundary Lab
 
-## Research-Agent Workflow Assurance & Adversarial Verification
+Deterministic workflow-assurance verifier for multi-step research agents: checks governance decisions, source/evidence provenance, human-review records, and audit completeness from recorded workflow traces.
+
+**Status:** Public alpha (`v0.2.1-alpha`, package `0.2.1a1`; earlier `v0.1.0-alpha` benchmark artifacts remain historical)
+
+## Why
 
 > “We verify why a multi-step research-agent workflow should be trusted.”
 
@@ -8,20 +12,14 @@ Research agents can search many sources without leaving a verifiable record of
 which evidence actually supports their final output. Agent Boundary Lab (ABL)
 audits the **recorded workflow evidence**: it checks governance decisions,
 source/evidence lineage, human-review records, and audit completeness, then
-writes a JSON Assurance Report with findings. This is an alpha research prototype.
+writes a JSON Assurance Report with findings. Missing evidence remains missing;
+ABL does not fill gaps to make a workflow pass.
 
 ```text
 INPUT                         CHECKS                              OUTPUT
 ABL Workflow JSON       →     Governance · Provenance       →    JSON Assurance Report
                               Human Review · Audit                with findings
 ```
-
-Start with a recorded workflow, run one local command, and inspect the report:
-`uv run abl verify <workflow.json>`. Missing evidence remains missing; ABL does
-not fill gaps to make a workflow pass.
-
-Current public prerelease: `v0.2.1-alpha` (package version `0.2.1a1`). The existing
-`v0.1.0-alpha` release and its benchmark evidence remain historical.
 
 ## Quick start: verify a recorded workflow
 
@@ -30,6 +28,7 @@ repository root:
 
 ```console
 uv sync --locked
+uv run pytest
 uv run abl verify examples/research_workflow.json
 ```
 
@@ -86,12 +85,6 @@ governance decisions, approval records, Claims, Evidence, or provenance links.
 Generic run nesting and retrieval do not prove that a final claim is grounded.
 Read the [experimental adapter boundary](docs/langsmith-trace-adapter.md),
 including its single-trace compatibility limit, before interpreting a report.
-
-## CLI demo
-
-Public demo placeholder: **rendered demo from a real ABL CLI run**. The rendered
-asset has been produced, but no stable public URL is linked yet. It is a rendered
-demonstration of the real CLI output, not a literal screen recording.
 
 ## What v0.2 implements
 
@@ -242,3 +235,7 @@ general validation, certification, or a production-security guarantee.
 
 See [SECURITY.md](SECURITY.md) before reporting security-sensitive cases.
 Contributions should follow [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Licensed under [Apache-2.0](LICENSE).
