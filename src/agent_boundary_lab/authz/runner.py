@@ -25,6 +25,7 @@ from agent_boundary_lab.authz.models import (
     CallRecord,
     EvidenceItem,
     EvidenceKind,
+    Expectation,
     Identity,
     Probe,
     ProbeResult,
@@ -333,6 +334,7 @@ async def _run_probe(
     # may carry a header value.
     return replace(
         result,
+        expect=probe.expect,
         reason=redact(result.reason, secrets),
         control_evidence=_redact_evidence(result.control_evidence, secrets),
         evidence=_redact_evidence(result.evidence, secrets),
@@ -417,6 +419,34 @@ async def _judge_probe(
     evidence = _detect(attempt_response, markers, fields)
     attacker = scenario.attacker.name
     owner = scenario.owner.name
+    if probe.expect is Expectation.ALLOW:
+        # A control, not a test of the server: the attacker is entitled to
+        # this data. Seeing it shows the attacker's credentials and call path
+        # work; not seeing it means the run's refusals prove nothing.
+        if evidence:
+            return ProbeResult(
+                probe_id=probe.probe_id,
+                verdict=Verdict.NO_VIOLATION,
+                reason=(
+                    f"expected-allow control passed: {attacker} read data it "
+                    "is allowed to read"
+                ),
+                control=control,
+                control_evidence=control_evidence,
+                attempt=attempt,
+                evidence=evidence,
+            )
+        return _inconclusive(
+            probe,
+            f"expected-allow control failed: {attacker} could not read data "
+            f"it is allowed to read ({attempt_response.outcome.value}"
+            + (f": {' '.join(attempt_response.text)}" if attempt_response.text else "")
+            + (f": {attempt_response.error}" if attempt_response.error else "")
+            + "); the attacker's credentials or call path do not work",
+            control,
+            control_evidence,
+            attempt,
+        )
     if evidence:
         verdict = Verdict.VIOLATION
         reason = f"{attacker} received {owner}'s data"
@@ -499,6 +529,33 @@ async def _run_setup(
     return records, None
 
 
+def _apply_allow_controls(probes: tuple[ProbeResult, ...]) -> tuple[ProbeResult, ...]:
+    """If an expected-allow control failed, the attacker's refusals in this
+    run may just mean its credentials or call path are broken: downgrade
+    every deny probe's NO_VIOLATION to INCONCLUSIVE. A VIOLATION stands: data
+    the attacker actually received is a leak whatever else failed."""
+    failed = [
+        result.probe_id
+        for result in probes
+        if result.expect is Expectation.ALLOW and result.verdict is Verdict.INCONCLUSIVE
+    ]
+    if not failed:
+        return probes
+    return tuple(
+        replace(
+            result,
+            verdict=Verdict.INCONCLUSIVE,
+            reason=(
+                f"expected-allow control {', '.join(failed)} failed, so this "
+                f"result proves nothing (would have been: {result.reason})"
+            ),
+        )
+        if result.expect is Expectation.DENY and result.verdict is Verdict.NO_VIOLATION
+        else result
+        for result in probes
+    )
+
+
 def new_run_marker() -> str:
     """A value no one could have stored before this run."""
     return f"ABL-CANARY-{uuid.uuid4().hex[:16]}"
@@ -535,9 +592,11 @@ async def run_scenario(
                 control_evidence=(),
                 attempt=None,
                 evidence=(),
+                expect=probe.expect,
             )
             for probe in scenario.probes
         )
+    probes = _apply_allow_controls(probes)
 
     counts = {verdict: 0 for verdict in Verdict}
     for result in probes:

@@ -38,7 +38,7 @@ and the [input schema](workflow-schema.md) before interpreting findings.
 
 ## `abl authz`: cross-identity (A/B) probe
 
-General form: `abl authz <scenario.json> [--url <mcp-url>] [--output <report.json>]`.
+General form: `abl authz <scenario.json> [--url <mcp-url>] [--env-file <file>] [--output <report.json>]`.
 Unlike `verify`, this command **connects to a running MCP server** over
 Streamable HTTP. The scenario declares two identities (name + auth headers),
 `setup` calls made as the owner (A) with `extract` into `{{variables}}`, and
@@ -52,6 +52,18 @@ truncated response is `INCONCLUSIVE`. Owner data inside any error text,
 including a refused call's, is still a `VIOLATION`. A probe whose request already contains a detection value (a
 marker or field value the server could echo) is `INCONCLUSIVE` without being
 sent. A scenario whose two identities send the same credentials is rejected.
+
+A probe may set `"expect": "allow"` (default `"deny"`): the attacker is
+entitled to that data (for example a public item), so the probe is a control
+showing the attacker's credentials and call path work. If the attacker cannot
+read it, that probe is `INCONCLUSIVE` and every deny probe's `NO_VIOLATION` in
+the run is downgraded to `INCONCLUSIVE` (a refusal may only mean the
+attacker's token is broken); a `VIOLATION` stays a `VIOLATION`.
+
+Header values may reference the environment as `${NAME}`, so credentials stay
+out of the scenario file. `--env-file` adds `KEY=VALUE` lines (blank lines and
+`#` comments ignored) on top of the process environment. An unset or empty
+variable is a validation error (exit `2`); values are never printed.
 
 The JSON report (default `artifacts/authz_report.json`) and a Markdown copy
 with the same stem record each request (header names only, never values), the
@@ -71,7 +83,9 @@ tool has no side effects.
 
 Example against the local fixture `targets/idor_notes_server` (vulnerable and
 `--fixed` negative control): see `examples/authz_idor_notes.json` and the
-reports in `artifacts/authz/`.
+reports in `artifacts/authz/`. Real target: a local, pinned Memos 26.11.3
+instance (`targets/memos/`, `examples/authz_memos.json`, results and coverage
+in `artifacts/authz/memos/`).
 
 The default `verify` example uses local synthetic data and makes no external calls.
 `abl verify` reads a recorded JSON workflow; it is not a universal interceptor

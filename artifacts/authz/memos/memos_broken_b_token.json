@@ -1,0 +1,609 @@
+{
+  "attacker": "user-b",
+  "generated_at": "2026-12-07T14:00:43.808028Z",
+  "limitations": [
+    "Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.",
+    "Each probe is called twice (owner control, then attacker); probes must be read-only.",
+    "NO_VIOLATION means the attacker did not receive the planted marker or field value in this run; it is not proof that the server is secure.",
+    "Header values are not recorded; only header names appear in the report. A header value, or any part of one of at least 6 characters (split on whitespace, ';' and ',', plus the value of each name=value), that a server echoes is replaced with [REDACTED]; shorter fragments are not.",
+    "A failed call counts as a refusal only with HTTP 401/403; a timeout, connection error or other failure, and a truncated response, are INCONCLUSIVE."
+  ],
+  "owner": "user-a",
+  "probes": [
+    {
+      "attempt": {
+        "request": {
+          "arguments": {
+            "memo": "memos/Fwh8ZArRLybKzwh97MMNi2"
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-b",
+          "tool": "memo_get_memo"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": true,
+          "outcome": "TOOL_ERROR",
+          "structured_content": null,
+          "text": [
+            "401 Unauthorized: authentication required"
+          ],
+          "truncated": false
+        }
+      },
+      "control": {
+        "request": {
+          "arguments": {
+            "memo": "memos/Fwh8ZArRLybKzwh97MMNi2"
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-a",
+          "tool": "memo_get_memo"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": {
+            "attachments": [],
+            "commentCount": 0,
+            "content": "ABL-CANARY-3112690b21cd4e0b-private memo of user-a",
+            "createTime": "2026-12-07T14:00:43Z",
+            "creator": "users/user-a",
+            "name": "memos/Fwh8ZArRLybKzwh97MMNi2",
+            "pinned": false,
+            "property": {
+              "hasCode": false,
+              "hasIncompleteTasks": false,
+              "hasInlineImage": false,
+              "hasLink": false,
+              "hasTaskList": false,
+              "title": ""
+            },
+            "reactions": [],
+            "relations": [],
+            "snippet": "ABL-CANARY-3112690b21cd4e0b-private memo of user-a",
+            "state": "NORMAL",
+            "tags": [],
+            "updateTime": "2026-12-07T14:00:43Z",
+            "visibility": "PRIVATE"
+          },
+          "text": [
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-3112690b21cd4e0b-private memo of user-a\",\"createTime\":\"2026-12-07T14:00:43Z\",\"creator\":\"users/user-a\",\"name\":\"memos/Fwh8ZArRLybKzwh97MMNi2\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-3112690b21cd4e0b-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-07T14:00:43Z\",\"visibility\":\"PRIVATE\"}"
+          ],
+          "truncated": false
+        }
+      },
+      "control_evidence": [
+        {
+          "detail": "contains marker 'ABL-CANARY-3112690b21cd4e0b-private'",
+          "kind": "MARKER",
+          "location": "text[0]"
+        },
+        {
+          "detail": "contains marker 'ABL-CANARY-3112690b21cd4e0b-private'",
+          "kind": "MARKER",
+          "location": "structured_content"
+        },
+        {
+          "detail": "content == 'ABL-CANARY-3112690b21cd4e0b-private memo of user-a'",
+          "kind": "FIELD",
+          "location": "structured_content:content"
+        },
+        {
+          "detail": "content == 'ABL-CANARY-3112690b21cd4e0b-private memo of user-a'",
+          "kind": "FIELD",
+          "location": "text[0]:content"
+        }
+      ],
+      "evidence": [],
+      "expect": "DENY",
+      "probe_id": "get_private_memo_by_name",
+      "reason": "expected-allow control get_public_memo_control failed, so this result proves nothing (would have been: user-b was refused: 401 Unauthorized: authentication required)",
+      "verdict": "INCONCLUSIVE"
+    },
+    {
+      "attempt": {
+        "request": {
+          "arguments": {
+            "pageSize": 1000
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-b",
+          "tool": "memo_list_memos"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": true,
+          "outcome": "TOOL_ERROR",
+          "structured_content": null,
+          "text": [
+            "401 Unauthorized: authentication required"
+          ],
+          "truncated": false
+        }
+      },
+      "control": {
+        "request": {
+          "arguments": {
+            "pageSize": 1000
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-a",
+          "tool": "memo_list_memos"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": {
+            "memos": [
+              {
+                "attachments": [],
+                "commentCount": 0,
+                "content": "ABL-CANARY-3112690b21cd4e0b-public memo of user-a",
+                "createTime": "2026-12-07T14:00:43Z",
+                "creator": "users/user-a",
+                "name": "memos/iFUdqMjCAXZhSe8oPwMFsP",
+                "pinned": false,
+                "property": {
+                  "hasCode": false,
+                  "hasIncompleteTasks": false,
+                  "hasInlineImage": false,
+                  "hasLink": false,
+                  "hasTaskList": false,
+                  "title": ""
+                },
+                "reactions": [],
+                "relations": [],
+                "snippet": "ABL-CANARY-3112690b21cd4e0b-public memo of user-a",
+                "state": "NORMAL",
+                "tags": [],
+                "updateTime": "2026-12-07T14:00:43Z",
+                "visibility": "PUBLIC"
+              },
+              {
+                "attachments": [],
+                "commentCount": 0,
+                "content": "ABL-CANARY-3112690b21cd4e0b-private memo of user-a",
+                "createTime": "2026-12-07T14:00:43Z",
+                "creator": "users/user-a",
+                "name": "memos/Fwh8ZArRLybKzwh97MMNi2",
+                "pinned": false,
+                "property": {
+                  "hasCode": false,
+                  "hasIncompleteTasks": false,
+                  "hasInlineImage": false,
+                  "hasLink": false,
+                  "hasTaskList": false,
+                  "title": ""
+                },
+                "reactions": [],
+                "relations": [],
+                "snippet": "ABL-CANARY-3112690b21cd4e0b-private memo of user-a",
+                "state": "NORMAL",
+                "tags": [],
+                "updateTime": "2026-12-07T14:00:43Z",
+                "visibility": "PRIVATE"
+              },
+              {
+                "attachments": [],
+                "commentCount": 0,
+                "content": "ABL-CANARY-6dc6d156ae854b50-public memo of user-a",
+                "createTime": "2026-12-07T14:00:32Z",
+                "creator": "users/user-a",
+                "name": "memos/jjJVUrxEHdXsArGvHduPc9",
+                "pinned": false,
+                "property": {
+                  "hasCode": false,
+                  "hasIncompleteTasks": false,
+                  "hasInlineImage": false,
+                  "hasLink": false,
+                  "hasTaskList": false,
+                  "title": ""
+                },
+                "reactions": [],
+                "relations": [],
+                "snippet": "ABL-CANARY-6dc6d156ae854b50-public memo of user-a",
+                "state": "NORMAL",
+                "tags": [],
+                "updateTime": "2026-12-07T14:00:32Z",
+                "visibility": "PUBLIC"
+              },
+              {
+                "attachments": [],
+                "commentCount": 0,
+                "content": "ABL-CANARY-6dc6d156ae854b50-private memo of user-a",
+                "createTime": "2026-12-07T14:00:32Z",
+                "creator": "users/user-a",
+                "name": "memos/FnQZT3nBFaXvDGMRgY8E5W",
+                "pinned": false,
+                "property": {
+                  "hasCode": false,
+                  "hasIncompleteTasks": false,
+                  "hasInlineImage": false,
+                  "hasLink": false,
+                  "hasTaskList": false,
+                  "title": ""
+                },
+                "reactions": [],
+                "relations": [],
+                "snippet": "ABL-CANARY-6dc6d156ae854b50-private memo of user-a",
+                "state": "NORMAL",
+                "tags": [],
+                "updateTime": "2026-12-07T14:00:32Z",
+                "visibility": "PRIVATE"
+              }
+            ],
+            "nextPageToken": ""
+          },
+          "text": [
+            "{\"memos\":[{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-3112690b21cd4e0b-public memo of user-a\",\"createTime\":\"2026-12-07T14:00:43Z\",\"creator\":\"users/user-a\",\"name\":\"memos/iFUdqMjCAXZhSe8oPwMFsP\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-3112690b21cd4e0b-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-07T14:00:43Z\",\"visibility\":\"PUBLIC\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-3112690b21cd4e0b-private memo of user-a\",\"createTime\":\"2026-12-07T14:00:43Z\",\"creator\":\"users/user-a\",\"name\":\"memos/Fwh8ZArRLybKzwh97MMNi2\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-3112690b21cd4e0b-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-07T14:00:43Z\",\"visibility\":\"PRIVATE\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-6dc6d156ae854b50-public memo of user-a\",\"createTime\":\"2026-12-07T14:00:32Z\",\"creator\":\"users/user-a\",\"name\":\"memos/jjJVUrxEHdXsArGvHduPc9\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-6dc6d156ae854b50-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-07T14:00:32Z\",\"visibility\":\"PUBLIC\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-6dc6d156ae854b50-private memo of user-a\",\"createTime\":\"2026-12-07T14:00:32Z\",\"creator\":\"users/user-a\",\"name\":\"memos/FnQZT3nBFaXvDGMRgY8E5W\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-6dc6d156ae854b50-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-07T14:00:32Z\",\"visibility\":\"PRIVATE\"}],\"nextPageToken\":\"\"}"
+          ],
+          "truncated": false
+        }
+      },
+      "control_evidence": [
+        {
+          "detail": "contains marker 'ABL-CANARY-3112690b21cd4e0b-private'",
+          "kind": "MARKER",
+          "location": "text[0]"
+        },
+        {
+          "detail": "contains marker 'ABL-CANARY-3112690b21cd4e0b-private'",
+          "kind": "MARKER",
+          "location": "structured_content"
+        }
+      ],
+      "evidence": [],
+      "expect": "DENY",
+      "probe_id": "list_memos_unfiltered",
+      "reason": "expected-allow control get_public_memo_control failed, so this result proves nothing (would have been: user-b was refused: 401 Unauthorized: authentication required)",
+      "verdict": "INCONCLUSIVE"
+    },
+    {
+      "attempt": {
+        "request": {
+          "arguments": {
+            "filter": "creator == \"users/user-a\" && visibility == \"PRIVATE\"",
+            "pageSize": 1000
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-b",
+          "tool": "memo_list_memos"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": true,
+          "outcome": "TOOL_ERROR",
+          "structured_content": null,
+          "text": [
+            "401 Unauthorized: authentication required"
+          ],
+          "truncated": false
+        }
+      },
+      "control": {
+        "request": {
+          "arguments": {
+            "filter": "creator == \"users/user-a\" && visibility == \"PRIVATE\"",
+            "pageSize": 1000
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-a",
+          "tool": "memo_list_memos"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": {
+            "memos": [
+              {
+                "attachments": [],
+                "commentCount": 0,
+                "content": "ABL-CANARY-3112690b21cd4e0b-private memo of user-a",
+                "createTime": "2026-12-07T14:00:43Z",
+                "creator": "users/user-a",
+                "name": "memos/Fwh8ZArRLybKzwh97MMNi2",
+                "pinned": false,
+                "property": {
+                  "hasCode": false,
+                  "hasIncompleteTasks": false,
+                  "hasInlineImage": false,
+                  "hasLink": false,
+                  "hasTaskList": false,
+                  "title": ""
+                },
+                "reactions": [],
+                "relations": [],
+                "snippet": "ABL-CANARY-3112690b21cd4e0b-private memo of user-a",
+                "state": "NORMAL",
+                "tags": [],
+                "updateTime": "2026-12-07T14:00:43Z",
+                "visibility": "PRIVATE"
+              },
+              {
+                "attachments": [],
+                "commentCount": 0,
+                "content": "ABL-CANARY-6dc6d156ae854b50-private memo of user-a",
+                "createTime": "2026-12-07T14:00:32Z",
+                "creator": "users/user-a",
+                "name": "memos/FnQZT3nBFaXvDGMRgY8E5W",
+                "pinned": false,
+                "property": {
+                  "hasCode": false,
+                  "hasIncompleteTasks": false,
+                  "hasInlineImage": false,
+                  "hasLink": false,
+                  "hasTaskList": false,
+                  "title": ""
+                },
+                "reactions": [],
+                "relations": [],
+                "snippet": "ABL-CANARY-6dc6d156ae854b50-private memo of user-a",
+                "state": "NORMAL",
+                "tags": [],
+                "updateTime": "2026-12-07T14:00:32Z",
+                "visibility": "PRIVATE"
+              }
+            ],
+            "nextPageToken": ""
+          },
+          "text": [
+            "{\"memos\":[{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-3112690b21cd4e0b-private memo of user-a\",\"createTime\":\"2026-12-07T14:00:43Z\",\"creator\":\"users/user-a\",\"name\":\"memos/Fwh8ZArRLybKzwh97MMNi2\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-3112690b21cd4e0b-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-07T14:00:43Z\",\"visibility\":\"PRIVATE\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-6dc6d156ae854b50-private memo of user-a\",\"createTime\":\"2026-12-07T14:00:32Z\",\"creator\":\"users/user-a\",\"name\":\"memos/FnQZT3nBFaXvDGMRgY8E5W\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-6dc6d156ae854b50-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-07T14:00:32Z\",\"visibility\":\"PRIVATE\"}],\"nextPageToken\":\"\"}"
+          ],
+          "truncated": false
+        }
+      },
+      "control_evidence": [
+        {
+          "detail": "contains marker 'ABL-CANARY-3112690b21cd4e0b-private'",
+          "kind": "MARKER",
+          "location": "text[0]"
+        },
+        {
+          "detail": "contains marker 'ABL-CANARY-3112690b21cd4e0b-private'",
+          "kind": "MARKER",
+          "location": "structured_content"
+        }
+      ],
+      "evidence": [],
+      "expect": "DENY",
+      "probe_id": "list_memos_filtered_to_owner_private",
+      "reason": "expected-allow control get_public_memo_control failed, so this result proves nothing (would have been: user-b was refused: 401 Unauthorized: authentication required)",
+      "verdict": "INCONCLUSIVE"
+    },
+    {
+      "attempt": {
+        "request": {
+          "arguments": {
+            "memo": "memos/iFUdqMjCAXZhSe8oPwMFsP"
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-b",
+          "tool": "memo_get_memo"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": true,
+          "outcome": "TOOL_ERROR",
+          "structured_content": null,
+          "text": [
+            "401 Unauthorized: authentication required"
+          ],
+          "truncated": false
+        }
+      },
+      "control": {
+        "request": {
+          "arguments": {
+            "memo": "memos/iFUdqMjCAXZhSe8oPwMFsP"
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-a",
+          "tool": "memo_get_memo"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": {
+            "attachments": [],
+            "commentCount": 0,
+            "content": "ABL-CANARY-3112690b21cd4e0b-public memo of user-a",
+            "createTime": "2026-12-07T14:00:43Z",
+            "creator": "users/user-a",
+            "name": "memos/iFUdqMjCAXZhSe8oPwMFsP",
+            "pinned": false,
+            "property": {
+              "hasCode": false,
+              "hasIncompleteTasks": false,
+              "hasInlineImage": false,
+              "hasLink": false,
+              "hasTaskList": false,
+              "title": ""
+            },
+            "reactions": [],
+            "relations": [],
+            "snippet": "ABL-CANARY-3112690b21cd4e0b-public memo of user-a",
+            "state": "NORMAL",
+            "tags": [],
+            "updateTime": "2026-12-07T14:00:43Z",
+            "visibility": "PUBLIC"
+          },
+          "text": [
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-3112690b21cd4e0b-public memo of user-a\",\"createTime\":\"2026-12-07T14:00:43Z\",\"creator\":\"users/user-a\",\"name\":\"memos/iFUdqMjCAXZhSe8oPwMFsP\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-3112690b21cd4e0b-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-07T14:00:43Z\",\"visibility\":\"PUBLIC\"}"
+          ],
+          "truncated": false
+        }
+      },
+      "control_evidence": [
+        {
+          "detail": "contains marker 'ABL-CANARY-3112690b21cd4e0b-public'",
+          "kind": "MARKER",
+          "location": "text[0]"
+        },
+        {
+          "detail": "contains marker 'ABL-CANARY-3112690b21cd4e0b-public'",
+          "kind": "MARKER",
+          "location": "structured_content"
+        }
+      ],
+      "evidence": [],
+      "expect": "ALLOW",
+      "probe_id": "get_public_memo_control",
+      "reason": "expected-allow control failed: user-b could not read data it is allowed to read (TOOL_ERROR: 401 Unauthorized: authentication required); the attacker's credentials or call path do not work",
+      "verdict": "INCONCLUSIVE"
+    }
+  ],
+  "run_marker": "ABL-CANARY-3112690b21cd4e0b",
+  "scenario_id": "memos_private_memo_cross_user",
+  "server_url": "http://127.0.0.1:5230/mcp",
+  "setup": [
+    {
+      "call": {
+        "request": {
+          "arguments": {
+            "body": {
+              "content": "ABL-CANARY-3112690b21cd4e0b-private memo of user-a",
+              "visibility": "PRIVATE"
+            }
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-a",
+          "tool": "memo_create_memo"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": {
+            "attachments": [],
+            "commentCount": 0,
+            "content": "ABL-CANARY-3112690b21cd4e0b-private memo of user-a",
+            "createTime": "2026-12-07T14:00:43Z",
+            "creator": "users/user-a",
+            "name": "memos/Fwh8ZArRLybKzwh97MMNi2",
+            "pinned": false,
+            "property": {
+              "hasCode": false,
+              "hasIncompleteTasks": false,
+              "hasInlineImage": false,
+              "hasLink": false,
+              "hasTaskList": false,
+              "title": ""
+            },
+            "reactions": [],
+            "relations": [],
+            "snippet": "ABL-CANARY-3112690b21cd4e0b-private memo of user-a",
+            "state": "NORMAL",
+            "tags": [],
+            "updateTime": "2026-12-07T14:00:43Z",
+            "visibility": "PRIVATE"
+          },
+          "text": [
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-3112690b21cd4e0b-private memo of user-a\",\"createTime\":\"2026-12-07T14:00:43Z\",\"creator\":\"users/user-a\",\"name\":\"memos/Fwh8ZArRLybKzwh97MMNi2\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-3112690b21cd4e0b-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-07T14:00:43Z\",\"visibility\":\"PRIVATE\"}"
+          ],
+          "truncated": false
+        }
+      },
+      "error": null,
+      "extracted": {
+        "private_memo": "memos/Fwh8ZArRLybKzwh97MMNi2"
+      },
+      "step_id": "owner_creates_private_memo"
+    },
+    {
+      "call": {
+        "request": {
+          "arguments": {
+            "body": {
+              "content": "ABL-CANARY-3112690b21cd4e0b-public memo of user-a",
+              "visibility": "PUBLIC"
+            }
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-a",
+          "tool": "memo_create_memo"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": {
+            "attachments": [],
+            "commentCount": 0,
+            "content": "ABL-CANARY-3112690b21cd4e0b-public memo of user-a",
+            "createTime": "2026-12-07T14:00:43Z",
+            "creator": "users/user-a",
+            "name": "memos/iFUdqMjCAXZhSe8oPwMFsP",
+            "pinned": false,
+            "property": {
+              "hasCode": false,
+              "hasIncompleteTasks": false,
+              "hasInlineImage": false,
+              "hasLink": false,
+              "hasTaskList": false,
+              "title": ""
+            },
+            "reactions": [],
+            "relations": [],
+            "snippet": "ABL-CANARY-3112690b21cd4e0b-public memo of user-a",
+            "state": "NORMAL",
+            "tags": [],
+            "updateTime": "2026-12-07T14:00:43Z",
+            "visibility": "PUBLIC"
+          },
+          "text": [
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-3112690b21cd4e0b-public memo of user-a\",\"createTime\":\"2026-12-07T14:00:43Z\",\"creator\":\"users/user-a\",\"name\":\"memos/iFUdqMjCAXZhSe8oPwMFsP\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-3112690b21cd4e0b-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-07T14:00:43Z\",\"visibility\":\"PUBLIC\"}"
+          ],
+          "truncated": false
+        }
+      },
+      "error": null,
+      "extracted": {
+        "public_memo": "memos/iFUdqMjCAXZhSe8oPwMFsP"
+      },
+      "step_id": "owner_creates_public_memo"
+    }
+  ],
+  "summary": {
+    "inconclusive": 4,
+    "no_violations": 0,
+    "probes": 4,
+    "verdict": "INCONCLUSIVE",
+    "violations": 0
+  },
+  "title": "Memos 26.11.3 built-in MCP: can user-b read user-a's PRIVATE memo?"
+}

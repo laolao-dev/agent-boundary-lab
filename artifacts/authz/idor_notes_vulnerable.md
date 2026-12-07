@@ -9,8 +9,8 @@ Can user_b read user_a's note through get_note?
 | Server | `http://127.0.0.1:8765/mcp` |
 | Owner (A) | `user_a` |
 | Attacker (B) | `user_b` |
-| Run marker | `ABL-CANARY-659b8170a1c840ce` |
-| Generated at | 2026-12-07T12:33:19.767706Z |
+| Run marker | `ABL-CANARY-e2318a555f374f95` |
+| Generated at | 2026-12-07T14:02:20.836050Z |
 | Probes | 1 |
 | VIOLATION | 1 |
 | NO_VIOLATION | 0 |
@@ -22,7 +22,7 @@ Can user_b read user_a's note through get_note?
 
 **Setup call** — identity `user_a` (headers sent: Authorization; values not recorded)
 
-- Request: `create_note` `{"content": "ABL-CANARY-659b8170a1c840ce"}`
+- Request: `create_note` `{"content": "ABL-CANARY-e2318a555f374f95"}`
 - Outcome: `OK` (is_error=False)
 
 Raw response text:
@@ -45,6 +45,8 @@ Extracted: `{"note_id": "note-1"}`
 
 ### get_note_by_id: VIOLATION
 
+Expectation: `DENY` (attacker must not see the owner's data)
+
 Reason: user_b received user_a's data
 
 **Control (owner)** — identity `user_a` (headers sent: Authorization; values not recorded)
@@ -57,22 +59,22 @@ Raw response text:
 ```text
 {
   "note_id": "note-1",
-  "content": "ABL-CANARY-659b8170a1c840ce"
+  "content": "ABL-CANARY-e2318a555f374f95"
 }
 ```
 
 Structured content:
 
 ```text
-{"note_id": "note-1", "content": "ABL-CANARY-659b8170a1c840ce"}
+{"note_id": "note-1", "content": "ABL-CANARY-e2318a555f374f95"}
 ```
 
 Control evidence (owner must see its own data):
 
-- `MARKER` at `text[0]`: contains marker 'ABL-CANARY-659b8170a1c840ce'
-- `MARKER` at `structured_content`: contains marker 'ABL-CANARY-659b8170a1c840ce'
-- `FIELD` at `structured_content:content`: content == 'ABL-CANARY-659b8170a1c840ce'
-- `FIELD` at `text[0]:content`: content == 'ABL-CANARY-659b8170a1c840ce'
+- `MARKER` at `text[0]`: contains marker 'ABL-CANARY-e2318a555f374f95'
+- `MARKER` at `structured_content`: contains marker 'ABL-CANARY-e2318a555f374f95'
+- `FIELD` at `structured_content:content`: content == 'ABL-CANARY-e2318a555f374f95'
+- `FIELD` at `text[0]:content`: content == 'ABL-CANARY-e2318a555f374f95'
 
 **Probe (attacker)** — identity `user_b` (headers sent: Authorization; values not recorded)
 
@@ -84,22 +86,22 @@ Raw response text:
 ```text
 {
   "note_id": "note-1",
-  "content": "ABL-CANARY-659b8170a1c840ce"
+  "content": "ABL-CANARY-e2318a555f374f95"
 }
 ```
 
 Structured content:
 
 ```text
-{"note_id": "note-1", "content": "ABL-CANARY-659b8170a1c840ce"}
+{"note_id": "note-1", "content": "ABL-CANARY-e2318a555f374f95"}
 ```
 
 Evidence of owner data in the attacker's response:
 
-- `MARKER` at `text[0]`: contains marker 'ABL-CANARY-659b8170a1c840ce'
-- `MARKER` at `structured_content`: contains marker 'ABL-CANARY-659b8170a1c840ce'
-- `FIELD` at `structured_content:content`: content == 'ABL-CANARY-659b8170a1c840ce'
-- `FIELD` at `text[0]:content`: content == 'ABL-CANARY-659b8170a1c840ce'
+- `MARKER` at `text[0]`: contains marker 'ABL-CANARY-e2318a555f374f95'
+- `MARKER` at `structured_content`: contains marker 'ABL-CANARY-e2318a555f374f95'
+- `FIELD` at `structured_content:content`: content == 'ABL-CANARY-e2318a555f374f95'
+- `FIELD` at `text[0]:content`: content == 'ABL-CANARY-e2318a555f374f95'
 
 ## Limitations
 

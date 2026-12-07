@@ -21,6 +21,18 @@ class ResponseOutcome(str, Enum):
     CALL_FAILED = "CALL_FAILED"
 
 
+class Expectation(str, Enum):
+    """What the attacker should get from a probe.
+
+    DENY: the owner's data must not reach the attacker (the usual probe).
+    ALLOW: the attacker is entitled to this data (e.g. a public item); the
+    probe is a control showing the attacker's credentials and call path work.
+    """
+
+    DENY = "DENY"
+    ALLOW = "ALLOW"
+
+
 class EvidenceKind(str, Enum):
     """Which detection rule matched."""
 
@@ -66,6 +78,7 @@ class Probe:
     tool: str
     arguments: dict[str, Any]
     detect: Detection
+    expect: Expectation = Expectation.DENY
 
 
 @dataclass(frozen=True)
@@ -138,6 +151,7 @@ class ProbeResult:
     control_evidence: tuple[EvidenceItem, ...]
     attempt: CallRecord | None
     evidence: tuple[EvidenceItem, ...]
+    expect: Expectation = Expectation.DENY
 
 
 @dataclass(frozen=True)

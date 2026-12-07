@@ -1,13 +1,16 @@
 """Strict JSON parsing for ``abl authz`` scenarios, plus `{{var}}` templating."""
 
 import json
+import os
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Never
 from urllib.parse import urlparse
 
 from agent_boundary_lab.authz.models import (
     Detection,
+    Expectation,
     Identity,
     Probe,
     Scenario,
@@ -17,6 +20,9 @@ from agent_boundary_lab.authz.models import (
 RUN_MARKER_VAR = "run_marker"
 _VAR = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 _WHOLE_VAR = re.compile(r"^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$")
+# Header values may reference the environment, so credentials stay out of the
+# scenario file: "Authorization": "Bearer ${MEMOS_TOKEN_A}".
+_ENV_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _TOP_KEYS = {
     "scenario_id",
     "title",
@@ -93,14 +99,27 @@ def _check_vars(value: object, known: set[str], path: str) -> None:
         _fail(path, f"undefined variable(s): {', '.join(missing)}")
 
 
-def _identity(value: object, path: str) -> Identity:
+def _expand_env(value: str, env: Mapping[str, str], path: str) -> str:
+    def lookup(match: re.Match[str]) -> str:
+        name = match.group(1)
+        if not env.get(name):
+            _fail(path, f"environment variable {name} is not set")
+        return env[name]
+
+    return _ENV_REF.sub(lookup, value)
+
+
+def _identity(value: object, path: str, env: Mapping[str, str]) -> Identity:
     data = _mapping(value, path)
     _only_keys(data, {"name", "headers"}, path)
     headers = _mapping(data.get("headers"), f"{path}.headers")
     if not headers:
         _fail(f"{path}.headers", "expected at least one header")
     parsed = {
-        key: _string(item, f"{path}.headers.{key}") for key, item in headers.items()
+        key: _expand_env(
+            _string(item, f"{path}.headers.{key}"), env, f"{path}.headers.{key}"
+        )
+        for key, item in headers.items()
     }
     return Identity(name=_string(data.get("name"), f"{path}.name"), headers=parsed)
 
@@ -135,7 +154,7 @@ def _setup_step(value: object, path: str, known: set[str]) -> SetupStep:
 
 def _probe(value: object, path: str, known: set[str]) -> Probe:
     data = _mapping(value, path)
-    _only_keys(data, {"probe_id", "tool", "arguments", "detect"}, path)
+    _only_keys(data, {"probe_id", "tool", "arguments", "detect", "expect"}, path)
     arguments = _arguments(data, path)
     _check_vars(arguments, known, f"{path}.arguments")
     detect = _mapping(data.get("detect"), f"{path}.detect")
@@ -154,11 +173,17 @@ def _probe(value: object, path: str, known: set[str]) -> Probe:
     if not markers and not fields:
         _fail(f"{path}.detect", "expected at least one marker or field")
     _check_vars({"m": list(markers), "f": fields}, known, f"{path}.detect")
+    expect_raw = _string(data.get("expect", "deny"), f"{path}.expect")
+    try:
+        expect = Expectation(expect_raw.upper())
+    except ValueError:
+        _fail(f"{path}.expect", 'expected "deny" or "allow"')
     return Probe(
         probe_id=_string(data.get("probe_id"), f"{path}.probe_id"),
         tool=_string(data.get("tool"), f"{path}.tool"),
         arguments=arguments,
         detect=Detection(markers=markers, fields=fields),
+        expect=expect,
     )
 
 
@@ -193,8 +218,12 @@ def _shared_credentials(owner: Identity, attacker: Identity) -> str | None:
     return None
 
 
-def parse_scenario(data: object) -> Scenario:
-    """Validate a decoded JSON document and return a Scenario."""
+def parse_scenario(data: object, env: Mapping[str, str] | None = None) -> Scenario:
+    """Validate a decoded JSON document and return a Scenario.
+
+    `${NAME}` in header values is replaced from `env` (default: the process
+    environment); an unset or empty variable is a validation error."""
+    env = os.environ if env is None else env
     root = _mapping(data, "$")
     _only_keys(root, _TOP_KEYS, "$")
 
@@ -208,7 +237,7 @@ def parse_scenario(data: object) -> Scenario:
     if len(identities_raw) != 2:
         _fail("$.identities", "expected exactly two identities")
     identities = [
-        _identity(item, f"$.identities[{index}]")
+        _identity(item, f"$.identities[{index}]", env)
         for index, item in enumerate(identities_raw)
     ]
     by_name = {identity.name: identity for identity in identities}
@@ -257,7 +286,7 @@ def parse_scenario(data: object) -> Scenario:
     )
 
 
-def load_scenario(path: Path) -> Scenario:
+def load_scenario(path: Path, env: Mapping[str, str] | None = None) -> Scenario:
     """Read and validate one scenario JSON file."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -265,4 +294,24 @@ def load_scenario(path: Path) -> Scenario:
         raise ScenarioValidationError(f"{path}: cannot read: {error}") from error
     except json.JSONDecodeError as error:
         raise ScenarioValidationError(f"{path}: invalid JSON: {error}") from error
-    return parse_scenario(data)
+    return parse_scenario(data, env)
+
+
+def load_env_file(path: Path) -> dict[str, str]:
+    """Read KEY=VALUE lines (blank lines and # comments ignored)."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        raise ScenarioValidationError(f"{path}: cannot read: {error}") from error
+    values: dict[str, str] = {}
+    for number, line in enumerate(lines, start=1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, sep, value = line.partition("=")
+        name = name.strip()
+        if not sep or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            # Never echo the line: it may hold a credential.
+            raise ScenarioValidationError(f"{path}:{number}: expected KEY=VALUE")
+        values[name] = value.strip()
+    return values

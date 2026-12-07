@@ -59,10 +59,10 @@ Real output from 2026-12-07:
 
 ```text
 verdict=VIOLATION
-probe get_note_by_id: VIOLATION: user_b received user_a's data
+probe get_note_by_id [expect=DENY]: VIOLATION: user_b received user_a's data
 ...
 verdict=NO_VIOLATION
-probe get_note_by_id: NO_VIOLATION: user_b was refused: Error executing tool get_note: note not found: note-1
+probe get_note_by_id [expect=DENY]: NO_VIOLATION: user_b was refused: Error executing tool get_note: note not found: note-1
 ```
 
 The full reports are in `artifacts/authz/`.
