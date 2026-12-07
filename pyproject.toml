@@ -44,6 +44,6 @@ line-ending = "auto"
 [tool.basedpyright]
 pythonVersion = "3.12"
 typeCheckingMode = "standard"
-include = ["src", "tests", "benchmarks"]
+include = ["src", "tests", "benchmarks", "targets"]
 venvPath = "."
 venv = ".venv"
