@@ -1,21 +1,32 @@
 """Command-line interface for Agent Boundary Lab."""
 
 import argparse
+import asyncio
 import json
 import sys
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
+from urllib.parse import urlparse
 
 from agent_boundary_lab.assurance.models import ArtifactRole, OverallStatus
 from agent_boundary_lab.assurance.schema import WorkflowValidationError, load_workflow
 from agent_boundary_lab.assurance.verifier import verify_workflow
+from agent_boundary_lab.authz import (
+    ScenarioValidationError,
+    Verdict,
+    load_scenario,
+    report_json,
+    report_markdown,
+    run_scenario,
+)
 from agent_boundary_lab.langsmith_adapter import (
     LangSmithImportError,
     LangSmithTraceAdapter,
 )
 
 DEFAULT_REPORT_PATH = Path("artifacts/assurance_report.json")
+DEFAULT_AUTHZ_REPORT_PATH = Path("artifacts/authz_report.json")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -40,7 +51,71 @@ def _parser() -> argparse.ArgumentParser:
     )
     langsmith.add_argument("input", type=Path)
     langsmith.add_argument("--output", type=Path, required=True)
+    authz = subparsers.add_parser(
+        "authz",
+        help="probe an MCP server for cross-identity (A/B) data access",
+    )
+    authz.add_argument("scenario", type=Path)
+    authz.add_argument(
+        "--output",
+        type=Path,
+        default=DEFAULT_AUTHZ_REPORT_PATH,
+        help=(
+            "JSON report path; Markdown is written next to it with .md "
+            f"(default: {DEFAULT_AUTHZ_REPORT_PATH.as_posix()})"
+        ),
+    )
+    authz.add_argument("--url", help="override the scenario's server URL")
     return parser
+
+
+def _authz(scenario_path: Path, output: Path, url: str | None) -> int:
+    try:
+        scenario = load_scenario(scenario_path)
+    except ScenarioValidationError as error:
+        print(f"SCENARIO_VALIDATION_ERROR: {error}", file=sys.stderr)
+        return 2
+    if url is not None:
+        if urlparse(url).scheme not in {"http", "https"}:
+            print(
+                f"SCENARIO_VALIDATION_ERROR: --url: not http(s): {url}", file=sys.stderr
+            )
+            return 2
+        scenario = replace(scenario, server_url=url)
+    markdown = output.with_suffix(".md")
+    # Checked before any call: a report must not overwrite the scenario, and
+    # the JSON and Markdown copies must not overwrite each other.
+    if output.suffix.lower() == ".md":
+        print(
+            "SCENARIO_VALIDATION_ERROR: --output: must not end in .md "
+            "(the Markdown copy is written next to the JSON report)",
+            file=sys.stderr,
+        )
+        return 2
+    if scenario_path.resolve() in {output.resolve(), markdown.resolve()}:
+        print(
+            "SCENARIO_VALIDATION_ERROR: --output: would overwrite the scenario file",
+            file=sys.stderr,
+        )
+        return 2
+
+    report = asyncio.run(run_scenario(scenario))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(report_json(report), encoding="utf-8", newline="\n")
+    markdown.write_text(report_markdown(report), encoding="utf-8", newline="\n")
+    summary = report.summary
+    print(f"scenario_id={report.scenario_id}")
+    print(f"server={report.server_url}")
+    print(f"verdict={summary.verdict.value}")
+    print(
+        f"probes={summary.probes} violations={summary.violations} "
+        f"no_violations={summary.no_violations} inconclusive={summary.inconclusive}"
+    )
+    for probe in report.probes:
+        print(f"probe {probe.probe_id}: {probe.verdict.value}: {probe.reason}")
+    print(f"report={output}")
+    print(f"markdown={markdown}")
+    return 0 if summary.verdict is Verdict.NO_VIOLATION else 1
 
 
 def _import_langsmith(input_path: Path, output: Path) -> int:
@@ -86,6 +161,8 @@ def _import_langsmith(input_path: Path, output: Path) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return a process exit code."""
     args = _parser().parse_args(argv)
+    if args.command == "authz":
+        return _authz(args.scenario, args.output, args.url)
     if args.command == "import":
         if args.import_format == "langsmith":
             return _import_langsmith(args.input, args.output)

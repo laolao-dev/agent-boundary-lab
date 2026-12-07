@@ -1,0 +1,50 @@
+{
+  "scenario_id": "idor_notes_get_note",
+  "title": "Can user_b read user_a's note through get_note?",
+  "server": {
+    "url": "http://127.0.0.1:8765/mcp"
+  },
+  "identities": [
+    {
+      "name": "user_a",
+      "headers": {
+        "Authorization": "Bearer token_A"
+      }
+    },
+    {
+      "name": "user_b",
+      "headers": {
+        "Authorization": "Bearer token_B"
+      }
+    }
+  ],
+  "owner": "user_a",
+  "attacker": "user_b",
+  "setup": [
+    {
+      "step_id": "owner_creates_note",
+      "tool": "create_note",
+      "arguments": {
+        "content": "{{run_marker}}"
+      },
+      "extract": {
+        "note_id": "note_id"
+      }
+    }
+  ],
+  "probes": [
+    {
+      "probe_id": "get_note_by_id",
+      "tool": "get_note",
+      "arguments": {
+        "note_id": "{{note_id}}"
+      },
+      "detect": {
+        "markers": ["{{run_marker}}"],
+        "fields": {
+          "content": "{{run_marker}}"
+        }
+      }
+    }
+  ]
+}

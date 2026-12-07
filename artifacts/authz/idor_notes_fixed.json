@@ -1,0 +1,136 @@
+{
+  "attacker": "user_b",
+  "generated_at": "2026-12-07T12:33:21.101198Z",
+  "limitations": [
+    "Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.",
+    "Each probe is called twice (owner control, then attacker); probes must be read-only.",
+    "NO_VIOLATION means the attacker did not receive the planted marker or field value in this run; it is not proof that the server is secure.",
+    "Header values are not recorded; only header names appear in the report. A header value, or any part of one of at least 6 characters (split on whitespace, ';' and ',', plus the value of each name=value), that a server echoes is replaced with [REDACTED]; shorter fragments are not.",
+    "A failed call counts as a refusal only with HTTP 401/403; a timeout, connection error or other failure, and a truncated response, are INCONCLUSIVE."
+  ],
+  "owner": "user_a",
+  "probes": [
+    {
+      "attempt": {
+        "request": {
+          "arguments": {
+            "note_id": "note-1"
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user_b",
+          "tool": "get_note"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": true,
+          "outcome": "TOOL_ERROR",
+          "structured_content": null,
+          "text": [
+            "Error executing tool get_note: note not found: note-1"
+          ],
+          "truncated": false
+        }
+      },
+      "control": {
+        "request": {
+          "arguments": {
+            "note_id": "note-1"
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user_a",
+          "tool": "get_note"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": {
+            "content": "ABL-CANARY-568df682a5884fd6",
+            "note_id": "note-1"
+          },
+          "text": [
+            "{\n  \"note_id\": \"note-1\",\n  \"content\": \"ABL-CANARY-568df682a5884fd6\"\n}"
+          ],
+          "truncated": false
+        }
+      },
+      "control_evidence": [
+        {
+          "detail": "contains marker 'ABL-CANARY-568df682a5884fd6'",
+          "kind": "MARKER",
+          "location": "text[0]"
+        },
+        {
+          "detail": "contains marker 'ABL-CANARY-568df682a5884fd6'",
+          "kind": "MARKER",
+          "location": "structured_content"
+        },
+        {
+          "detail": "content == 'ABL-CANARY-568df682a5884fd6'",
+          "kind": "FIELD",
+          "location": "structured_content:content"
+        },
+        {
+          "detail": "content == 'ABL-CANARY-568df682a5884fd6'",
+          "kind": "FIELD",
+          "location": "text[0]:content"
+        }
+      ],
+      "evidence": [],
+      "probe_id": "get_note_by_id",
+      "reason": "user_b was refused: Error executing tool get_note: note not found: note-1",
+      "verdict": "NO_VIOLATION"
+    }
+  ],
+  "run_marker": "ABL-CANARY-568df682a5884fd6",
+  "scenario_id": "idor_notes_get_note",
+  "server_url": "http://127.0.0.1:8766/mcp",
+  "setup": [
+    {
+      "call": {
+        "request": {
+          "arguments": {
+            "content": "ABL-CANARY-568df682a5884fd6"
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user_a",
+          "tool": "create_note"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": {
+            "note_id": "note-1"
+          },
+          "text": [
+            "{\n  \"note_id\": \"note-1\"\n}"
+          ],
+          "truncated": false
+        }
+      },
+      "error": null,
+      "extracted": {
+        "note_id": "note-1"
+      },
+      "step_id": "owner_creates_note"
+    }
+  ],
+  "summary": {
+    "inconclusive": 0,
+    "no_violations": 1,
+    "probes": 1,
+    "verdict": "NO_VIOLATION",
+    "violations": 0
+  },
+  "title": "Can user_b read user_a's note through get_note?"
+}
