@@ -14,6 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
 from targets.idor_notes_server.harness import running_target
 
@@ -31,7 +32,7 @@ from agent_boundary_lab.authz.models import (
     ResponseOutcome,
 )
 from agent_boundary_lab.authz.report import report_json, report_markdown
-from agent_boundary_lab.authz.runner import REDACTED
+from agent_boundary_lab.authz.runner import REDACTED, PostStatusLog
 from agent_boundary_lab.cli import main
 
 SCENARIO_PATH = Path("examples/authz_idor_notes.json")
@@ -341,6 +342,110 @@ def test_header_values_in_call_errors_are_redacted() -> None:
         assert "token_B" not in text
 
 
+def test_cookie_values_echoed_on_their_own_are_redacted() -> None:
+    data = _scenario_data()
+    data["identities"][1]["headers"] = {"Cookie": "sid=cookie_b_secret; theme=dark"}
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _error("bad session cookie_b_secret"),
+        },
+        data,
+    )
+    assert report.probes[0].verdict is Verdict.NO_VIOLATION
+    for text in (report_json(report), report_markdown(report)):
+        assert "cookie_b_secret" not in text
+
+
+def test_echo_guard_reason_does_not_quote_a_header_value() -> None:
+    data = _scenario_data()
+    data["probes"][0]["arguments"]["auth"] = "token_A"
+    data["probes"][0]["detect"]["markers"] = ["token_A"]
+    report, calls = _run({("user_a", "create_note"): CREATED}, data)
+    assert report.probes[0].verdict is Verdict.INCONCLUSIVE
+    assert len(calls) == 1
+    for text in (report_json(report), report_markdown(report)):
+        assert "token_A" not in text
+
+
+def test_field_holding_a_header_value_still_matches_after_redaction() -> None:
+    # Responses are redacted before judgment; the expected value must be too.
+    data = _scenario_data()
+    data["probes"][0]["detect"] = {
+        "markers": ["{{run_marker}}"],
+        "fields": {"private": "shared with token_A"},
+    }
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _ok({"private": "shared with token_A"}),
+        },
+        data,
+    )
+    assert report.probes[0].verdict is Verdict.VIOLATION
+    assert [item.kind for item in report.probes[0].evidence] == [
+        EvidenceKind.FIELD,
+        EvidenceKind.FIELD,
+    ]
+    assert "token_A" not in report_json(report)
+
+
+def test_owner_data_in_a_refused_calls_error_is_a_violation() -> None:
+    failed = RawResponse(
+        ResponseOutcome.CALL_FAILED,
+        None,
+        (),
+        error=f"MCPError: forbidden, note n1 holds {MARKER}",
+        http_status=403,
+    )
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): failed,
+        }
+    )
+    assert report.probes[0].verdict is Verdict.VIOLATION
+    assert "inside a failed call's error" in report.probes[0].reason
+    assert [item.location for item in report.probes[0].evidence] == ["error"]
+
+
+def test_echo_guard_sees_values_with_quotes_and_newlines() -> None:
+    value = 'say "hi"\nthen go'
+    data = _scenario_data()
+    data["probes"][0]["arguments"]["q"] = value
+    data["probes"][0]["detect"] = {"fields": {"echo": value}}
+    report, calls = _run({("user_a", "create_note"): CREATED}, data)
+    assert report.probes[0].verdict is Verdict.INCONCLUSIVE
+    assert len(calls) == 1
+
+
+def _http(method: str, status: int) -> httpx2.Response:
+    return httpx2.Response(status, request=httpx2.Request(method, "http://t/mcp"))
+
+
+@pytest.mark.parametrize(
+    ("responses", "status"),
+    [
+        # The background GET stream fails; the tool POST then times out.
+        ([("POST", 200), ("POST", 202), ("GET", 403)], None),
+        ([("POST", 200), ("POST", 403)], 403),
+        ([("POST", 401)], 401),
+        ([("POST", 403), ("POST", 200)], None),
+        ([], None),
+    ],
+)
+def test_only_the_last_post_status_counts(
+    responses: list[tuple[str, int]], status: int | None
+) -> None:
+    log = PostStatusLog()
+    for method, code in responses:
+        asyncio.run(log.record(_http(method, code)))
+    assert log.failure_status == status
+
+
 def test_live_http_401_is_captured_as_a_refusal() -> None:
     # Real SDK path: the target answers an unknown token with HTTP 401, which
     # the SDK surfaces only as a generic MCPError. The status hook keeps it.
@@ -380,6 +485,13 @@ def test_live_http_401_is_captured_as_a_refusal() -> None:
         (
             lambda d: d["identities"][1].update(
                 headers={"authorization": "Bearer token_A", "X-Trace": "b"}
+            ),
+            "same authorization header",
+        ),
+        (
+            # Scheme names are case-insensitive: still the same credential.
+            lambda d: d["identities"][1].update(
+                headers={"Authorization": "bearer  token_A ", "X-Trace": "b"}
             ),
             "same authorization header",
         ),

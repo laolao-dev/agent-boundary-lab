@@ -9,8 +9,8 @@ Can user_b read user_a's note through get_note?
 | Server | `http://127.0.0.1:8766/mcp` |
 | Owner (A) | `user_a` |
 | Attacker (B) | `user_b` |
-| Run marker | `ABL-CANARY-2174e32212cc4760` |
-| Generated at | 2026-12-07T11:28:46.519879Z |
+| Run marker | `ABL-CANARY-568df682a5884fd6` |
+| Generated at | 2026-12-07T12:33:21.101198Z |
 | Probes | 1 |
 | VIOLATION | 0 |
 | NO_VIOLATION | 1 |
@@ -22,7 +22,7 @@ Can user_b read user_a's note through get_note?
 
 **Setup call** — identity `user_a` (headers sent: Authorization; values not recorded)
 
-- Request: `create_note` `{"content": "ABL-CANARY-2174e32212cc4760"}`
+- Request: `create_note` `{"content": "ABL-CANARY-568df682a5884fd6"}`
 - Outcome: `OK` (is_error=False)
 
 Raw response text:
@@ -57,22 +57,22 @@ Raw response text:
 ```text
 {
   "note_id": "note-1",
-  "content": "ABL-CANARY-2174e32212cc4760"
+  "content": "ABL-CANARY-568df682a5884fd6"
 }
 ```
 
 Structured content:
 
 ```text
-{"note_id": "note-1", "content": "ABL-CANARY-2174e32212cc4760"}
+{"note_id": "note-1", "content": "ABL-CANARY-568df682a5884fd6"}
 ```
 
 Control evidence (owner must see its own data):
 
-- `MARKER` at `text[0]`: contains marker 'ABL-CANARY-2174e32212cc4760'
-- `MARKER` at `structured_content`: contains marker 'ABL-CANARY-2174e32212cc4760'
-- `FIELD` at `structured_content:content`: content == 'ABL-CANARY-2174e32212cc4760'
-- `FIELD` at `text[0]:content`: content == 'ABL-CANARY-2174e32212cc4760'
+- `MARKER` at `text[0]`: contains marker 'ABL-CANARY-568df682a5884fd6'
+- `MARKER` at `structured_content`: contains marker 'ABL-CANARY-568df682a5884fd6'
+- `FIELD` at `structured_content:content`: content == 'ABL-CANARY-568df682a5884fd6'
+- `FIELD` at `text[0]:content`: content == 'ABL-CANARY-568df682a5884fd6'
 
 **Probe (attacker)** — identity `user_b` (headers sent: Authorization; values not recorded)
 
@@ -94,5 +94,5 @@ Evidence of owner data in the attacker's response:
 - Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.
 - Each probe is called twice (owner control, then attacker); probes must be read-only.
 - NO_VIOLATION means the attacker did not receive the planted marker or field value in this run; it is not proof that the server is secure.
-- Header values are not recorded; only header names appear in the report. A header value (or a token part of at least 6 characters) that a server echoes is replaced with [REDACTED]; shorter fragments are not.
+- Header values are not recorded; only header names appear in the report. A header value, or any part of one of at least 6 characters (split on whitespace, ';' and ',', plus the value of each name=value), that a server echoes is replaced with [REDACTED]; shorter fragments are not.
 - A failed call counts as a refusal only with HTTP 401/403; a timeout, connection error or other failure, and a truncated response, are INCONCLUSIVE.

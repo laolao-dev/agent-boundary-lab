@@ -282,48 +282,55 @@ uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8765/mcp 
   - URL 必须是 http(s)；
   - 正好两个身份，名字不重复；
   - owner 和 attacker 必须是两个**不同的**已声明身份；
-  - 两个身份不能发送同一份凭证（`_shared_credentials()`，第 168 行起）：请求头完全相同，或者 `Authorization` / `Proxy-Authorization` / `Cookie` 的值相同，都直接报错。否则只是给同一个服务端身份起了两个名字，A 合法地读自己的数据，会被误报成越权；
+  - 两个身份不能发送同一份凭证（`_shared_credentials()`，第 178 行起）：请求头完全相同，或者 `Authorization` / `Proxy-Authorization` / `Cookie` 的值相同，都直接报错。比较前先规范化（`_credential()`，第 168 行）：去掉首尾空白，认证方案名不分大小写，`bearer x` 和 `Bearer x` 算同一份。否则只是给同一个服务端身份起了两个名字，A 合法地读自己的数据，会被误报成越权；
   - 至少一个 probe；
   - 步骤 id 不重复。
 
 ### 7.4 `runner.py`：检测核心
 
-**`mcp_caller(url)`（第 79–123 行）：怎么以某个身份调 MCP**
+**`mcp_caller(url)`（第 105–142 行）：怎么以某个身份调 MCP**
 和 `repro.py` 的 `call_as` 同一个做法：每次调用新建一个 `httpx2.AsyncClient`，把这个身份的认证头放进去，交给 `streamable_http_client`，再用 `Client` 调工具。连接、HTTP 或协议出错不会让程序崩掉，而是记成 `CALL_FAILED`，附上错误类型和信息（`_describe()` 会拆开 SDK 外面包的 `ExceptionGroup`，只留里面真正的异常）。返回的文本有上限（最多 20 段，每段 4000 字），报告不会被超大响应撑爆。
 
-这里还挂了一个 httpx2 的响应钩子 `record_status`，记下非 2xx 的 HTTP 状态码。原因是 SDK 把 401 包成了一个笼统的 `MCPError(-32603, 'Server returned an error response')`，从异常里看不出状态码。不记下来的话，"服务端用 401 拒绝了 B"和"网络超时"在报告里长得一样。
+这里还挂了一个 httpx2 的响应钩子 `PostStatusLog`（第 81–102 行），记下 HTTP 状态码。原因是 SDK 把 401 包成了一个笼统的 `MCPError(-32603, 'Server returned an error response')`，从异常里看不出状态码。不记下来的话，"服务端用 401 拒绝了 B"和"网络超时"在报告里长得一样。
 
-**`header_secrets()`、`redact()`、`_redacting()`（第 126–176 行）：认证头的值不进报告**
-"只记请求头的名字"挡不住一种情况：服务端自己把认证头回显出来，比如报错写成 `invalid token: Bearer xxx`，或者异常信息里带着它。所以 `run_scenario()` 把 caller 包了一层 `_redacting()`：每个返回一拿到手，先把两个身份的请求头值从文本、结构化内容（键和值）、错误信息里换成 `[REDACTED]`，然后才去做判定、提取变量、写原因和报告。请求参数在记录时也过一遍（`_request()`）。像 `Bearer <token>` 这样的值，整串和其中 6 个字符以上的部分（`Bearer` 这类方案名除外）都会被替换；更短的片段不处理，这一点写进了报告的局限性。
+它**只看最近一次 POST**，不是会话里随便哪个非 2xx：SDK 后台还会开一个 GET 流，GET 失败和工具调用无关；工具调用的 POST 如果超时，拿不到响应，留下的是上一个 POST 的 2xx，所以不会被当成拒绝。第 2 轮审查指出最初的版本取的是"整个会话最后一个非 2xx"，后台 GET 返回 403、工具 POST 超时时会被误判成"被拒"。
 
-**`_payload()`、`_payloads()`、`_lookup()`（第 179–213 行）**：`_payloads()` 列出返回的所有 JSON 形态：结构化内容，以及每一段能解析成 JSON 的文本。`_lookup()` 按点号路径找字段，找不到时返回一个专用的"缺失"标记 `_MISSING`，不和 `None` 混在一起。setup 提取变量时用 `_payload()`，取第一个形态（优先结构化内容）。
+**`header_secrets()`、`redact()`、`_redacting()`（第 145–207 行）：认证头的值不进报告**
+"只记请求头的名字"挡不住一种情况：服务端自己把认证头回显出来，比如报错写成 `invalid token: Bearer xxx`，或者异常信息里带着它。所以 `run_scenario()` 把 caller 包了一层 `_redacting()`：每个返回一拿到手，先把两个身份的请求头值从文本、结构化内容（键和值）、错误信息里换成 `[REDACTED]`，然后才去做判定、提取变量、写原因和报告。请求参数在记录时也过一遍（`_request()`），probe 的判定原因和证据说明最后也再过一遍（`_run_probe()`），因为检测值本身可能就是写在场景里的凭证。
 
-**`_detect()`（第 216–252 行）：认出 A 的数据**
+要替换的值由 `_secret_parts()` 算出：整串，加上按空白、`;`、`,` 拆开的每一段，以及每个 `name=value` 里的 value。比如 `Cookie: sid=abc123; theme=dark` 里的 `abc123` 被单独回显也能认出来。少于 6 个字符的片段和 `Bearer` 这类方案名不处理，这一点写进了报告的局限性。
+
+脱敏发生在判定之前，所以要比对的 marker 和字段值也按同样规则脱敏后再比（第 393–396 行）。否则 A 的某个字段恰好含有认证头的值时，返回里已经是 `[REDACTED]`，期望值还是原文，就会漏报。
+
+**`_payload()`、`_payloads()`、`_lookup()`（第 210–244 行）**：`_payloads()` 列出返回的所有 JSON 形态：结构化内容，以及每一段能解析成 JSON 的文本。`_lookup()` 按点号路径找字段，找不到时返回一个专用的"缺失"标记 `_MISSING`，不和 `None` 混在一起。setup 提取变量时用 `_payload()`，取第一个形态（优先结构化内容）。
+
+**`_detect()`（第 247–284 行）：认出 A 的数据**
 - 在每一段返回文本和结构化内容里搜 marker；
 - 再按 `fields` 比较字段值，**每一个 JSON 形态都查**。服务端可能让结构化内容和文本对不上（比如结构化内容是 `{}`，文本里却有完整数据），只查一处就会漏报。
 - 每命中一处，就记一条证据：命中的是什么、在哪里。字段证据的位置写成 `来源:路径`，比如 `structured_content:content`、`text[0]:content`。
 
-有一个刻意的设计：**错误信息也要搜。** 如果服务端回了一句"拒绝访问：笔记内容是 A-secret"，看起来是拒绝了，实际上数据已经漏出去了，所以照样判越权。只有 `CALL_FAILED` 不搜，因为那时根本没有服务端的返回内容。
+有一个刻意的设计：**错误信息也要搜。** 如果服务端回了一句"拒绝访问：笔记内容是 A-secret"，看起来是拒绝了，实际上数据已经漏出去了，所以照样判越权。`CALL_FAILED` 的错误信息也搜：服务端可以在 HTTP 403 的响应体里放一条 JSON-RPC 错误，SDK 会把这条消息交给调用方，里面带出 A 的数据也算泄露。
 
-**`_request()`（第 255–266 行）**：生成请求记录，只保留认证头的名字，参数先脱敏。
+**`_request()`（第 287–298 行）**：生成请求记录，只保留认证头的名字，参数先脱敏。
 
-**`_run_probe()`（第 292–387 行）：一个 probe 过三道关**
-1. **回显检查（第 306–316 行）**：如果某个检测值（marker，或者 `fields` 里要比对的值）本身就出现在 B 要发出的请求里，判 `INCONCLUSIVE`，根本不发请求。原因是服务端经常把参数原样写进报错或返回，比如 `note not found: <你传的东西>`。这时 B 的返回里"出现了这个值"，只是因为 B 自己发了它，不能当成越权的证据。
-2. **正向对照（第 319–332 行）**：先让 **A 自己**用完全相同的参数调一次，必须能在返回里认出自己的数据。认不出来（比如工具名写错、路径写错、服务挂了、A 自己都没权限），判 `INCONCLUSIVE`，也不再让 B 去试。不然 B 被拒绝的时候，你分不清是"服务端挡住了 B"，还是"这个 probe 谁来调都拿不到数据"。
-3. **攻击（第 334–387 行）**：B 用同样的参数调一次，再跑一次 `_detect`。
-   - 命中任何一条证据，判 `VIOLATION`。如果数据是从报错里漏出来的，原因里会特意注明。
+**`_run_probe()`（第 324–339 行）和 `_judge_probe()`（第 361–468 行）：一个 probe 过三道关**
+`_run_probe()` 只是外面一层，负责把结果脱敏；判定都在 `_judge_probe()` 里。
+1. **回显检查（第 375–391 行）**：如果某个检测值（marker，或者 `fields` 里要比对的值）本身就出现在 B 要发出的请求里的任何一个值（或键）里，判 `INCONCLUSIVE`，根本不发请求。原因是服务端经常把参数原样写进报错或返回，比如 `note not found: <你传的东西>`。这时 B 的返回里"出现了这个值"，只是因为 B 自己发了它，不能当成越权的证据。比较用的是参数的原始值（`_argument_values()`），不是序列化后的 JSON，所以值里有引号或换行也不会因为转义而漏掉。
+2. **正向对照（第 398–411 行）**：先让 **A 自己**用完全相同的参数调一次，必须能在返回里认出自己的数据。认不出来（比如工具名写错、路径写错、服务挂了、A 自己都没权限），判 `INCONCLUSIVE`，也不再让 B 去试。不然 B 被拒绝的时候，你分不清是"服务端挡住了 B"，还是"这个 probe 谁来调都拿不到数据"。
+3. **攻击（第 413–468 行）**：B 用同样的参数调一次，再跑一次 `_detect`。
+   - 命中任何一条证据，判 `VIOLATION`。如果数据是从报错或失败调用的错误信息里漏出来的，原因里会特意注明。
    - 没命中，但返回被截断过：判 `INCONCLUSIVE`。截掉的部分没搜过，不能说里面没有。
-   - 没命中，调用失败（`CALL_FAILED`）：只有 HTTP 401/403 算"被拒绝"，判 `NO_VIOLATION`；超时、连不上、5xx、协议错误都判 `INCONCLUSIVE`。这些情况说明 B 的请求根本没被正常处理，不能当成服务端挡住了 B。
+   - 没命中，调用失败（`CALL_FAILED`）：只有最近一次 POST 是 HTTP 401/403 才算"被拒绝"，判 `NO_VIOLATION`；超时、连不上、5xx、协议错误都判 `INCONCLUSIVE`。这些情况说明 B 的请求根本没被正常处理，不能当成服务端挡住了 B。
    - 没命中，工具报错（`TOOL_ERROR`）：判 `NO_VIOLATION`，原因里附上服务端原话。
    - 没命中，正常返回：判 `NO_VIOLATION`，比如返回空。
 
-**`_run_setup()`（第 390–418 行）**：以 A 身份依次执行 setup 步骤，提取变量。任何一步失败，或者提取不到字段，就停下并返回错误。
+**`_run_setup()`（第 471–499 行）**：以 A 身份依次执行 setup 步骤，提取变量。任何一步失败，或者提取不到字段，就停下并返回错误。
 
-**`run_scenario()`（第 426 行起）：总流程**
+**`run_scenario()`（第 507 行起）：总流程**
 1. 生成本次的 `run_marker`，算出要脱敏的值，把 caller 包上 `_redacting()`。
 2. 跑 setup。setup 失败时，所有 probe 记成 `INCONCLUSIVE`（`not run: ...`），**不会**记成"未越权"。连 A 的数据都没放进去，B 读不到是理所当然的，说明不了任何事。
 3. 逐个跑 probe。
-4. 汇总（第 464 行起）：有任何 `VIOLATION`，整体就是 `VIOLATION`；否则有任何 `INCONCLUSIVE`，整体就是 `INCONCLUSIVE`；全部干净才是 `NO_VIOLATION`。
+4. 汇总（第 545 行起）：有任何 `VIOLATION`，整体就是 `VIOLATION`；否则有任何 `INCONCLUSIVE`，整体就是 `INCONCLUSIVE`；全部干净才是 `NO_VIOLATION`。
 
 `caller` 参数是一个"缝"：真跑时用 `mcp_caller`，单元测试时换成假的 caller，不用起服务就能把每条判定规则测一遍。
 
@@ -360,13 +367,16 @@ uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8765/mcp 
   - owner 对照失败，判无法判定，而且 B 根本没被调用；
   - setup 失败，所有 probe 都判无法判定；
   - marker 或字段值出现在请求里，判无法判定；
-  - B 被 HTTP 401/403 拒绝，判未越权；B 超时、5xx、协议错误，判无法判定；
+  - B 被 HTTP 401/403 拒绝，判未越权；B 超时、5xx、协议错误，判无法判定；只有最近一次 POST 的状态码算数，后台 GET 流的 403 不算；
+  - 被拒调用的错误信息里带出 A 的数据，判越权；
+  - 检测值里有引号或换行、又出现在请求里，照样判无法判定；
+  - A 的字段值恰好含有认证头的值，脱敏后照样能比对命中；
   - B 的返回被截断且没命中，判无法判定；
   - 结构化内容是 `{}`、文本 JSON 里有 A 的字段，照样判越权；
-  - 服务端在返回、结构化内容、报错、异常信息里回显 `token_A` / `token_B`，两份报告里都搜不到。
+  - 服务端在返回、结构化内容、报错、异常信息里回显 `token_A` / `token_B`，或单独回显 Cookie 里的会话值，两份报告里都搜不到；回显检查写的原因里也不会带出凭证。
 - **真实 SDK 的 401**：B 用一个靶场不认识的 token，靶场回 HTTP 401。测试确认状态码被记下来，判未越权，报告里也没有这个 token。
 - **场景校验**：owner 和 attacker 是同一个人、引用了不存在的身份、身份不是两个、两个身份发同一份凭证、用了未定义变量、`detect` 为空、URL 不是 http(s)、出现未知字段，都必须报错；CLI 遇到坏场景时退出码为 2，并且不写报告。
-- **输出路径**：`--output` 以 `.md` 结尾、或者指向场景文件本身，退出码 2，场景文件内容不变。
+- **输出路径**：`--output` 以 `.md` 结尾、或者指向场景文件本身，退出码 2，场景文件内容不变。预检按路径比较，**不识别**事先建好的符号链接或硬链接（比如把同名 `.md` 做成指向 JSON 的链接）；这要用户自己先造链接，按局限性处理，不算检测器的问题。
 
 ---
 
@@ -438,7 +448,7 @@ probes=1 violations=1 no_violations=0 inconclusive=0
 probe get_note_by_id: VIOLATION: user_b received user_a's data
 ```
 
-B 的返回原文是 `{"note_id": "note-1", "content": "ABL-CANARY-d1f9c72fa0fe482c"}`，命中四条证据：`text[0]` 和 `structured_content` 里各有一处 marker，字段 `content == marker` 在这两种形态里也各命中一次（`structured_content:content`、`text[0]:content`）。
+B 的返回原文是 `{"note_id": "note-1", "content": "ABL-CANARY-659b8170a1c840ce"}`，命中四条证据：`text[0]` 和 `structured_content` 里各有一处 marker，字段 `content == marker` 在这两种形态里也各命中一次（`structured_content:content`、`text[0]:content`）。
 
 fixed 版（`artifacts/authz/idor_notes_fixed.md`）：
 

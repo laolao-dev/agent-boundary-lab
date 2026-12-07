@@ -46,9 +46,10 @@ read-only `probes` made as the attacker (B). `{{run_marker}}` is a fresh
 per-run value the owner plants; B receiving it (or a declared field value) is a
 `VIOLATION`. Each probe is first called as the owner as a control; if the owner
 cannot see its own data the probe is `INCONCLUSIVE`, never `NO_VIOLATION`.
-The attacker counts as refused only on a tool error or HTTP 401/403; a
-timeout, connection error, other HTTP failure or truncated response is
-`INCONCLUSIVE`. A probe whose request already contains a detection value (a
+The attacker counts as refused only on a tool error or when the last HTTP POST
+of its call got 401/403; a timeout, connection error, other HTTP failure or
+truncated response is `INCONCLUSIVE`. Owner data inside any error text,
+including a refused call's, is still a `VIOLATION`. A probe whose request already contains a detection value (a
 marker or field value the server could echo) is `INCONCLUSIVE` without being
 sent. A scenario whose two identities send the same credentials is rejected.
 
@@ -57,6 +58,10 @@ with the same stem record each request (header names only, never values), the
 raw response, the verdict and the evidence. Header values a server echoes back
 are replaced with `[REDACTED]` before anything is recorded. `--output` must not
 end in `.md` or point at the scenario file (exit `2`, checked before any call).
+The check compares paths; it does not detect a pre-existing symlink or hard
+link that makes two of these paths the same file. Probes are called as the
+owner and the attacker, so they must be read-only: ABL cannot verify that a
+tool has no side effects.
 
 | Exit code | Meaning |
 | --- | --- |

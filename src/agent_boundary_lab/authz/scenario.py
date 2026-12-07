@@ -165,10 +165,26 @@ def _probe(value: object, path: str, known: set[str]) -> Probe:
 _CREDENTIAL_HEADERS = {"authorization", "proxy-authorization", "cookie"}
 
 
+def _credential(name: str, value: str) -> str:
+    """A header value as a server compares it: auth scheme names are
+    case-insensitive (``bearer x`` and ``Bearer x`` are one credential)."""
+    value = value.strip()
+    if name in {"authorization", "proxy-authorization"}:
+        scheme, space, rest = value.partition(" ")
+        return f"{scheme.lower()}{space}{rest.strip()}"
+    return value
+
+
 def _shared_credentials(owner: Identity, attacker: Identity) -> str | None:
     """Describe credentials both identities send, if any."""
-    a = {key.lower(): value for key, value in owner.headers.items()}
-    b = {key.lower(): value for key, value in attacker.headers.items()}
+    a = {
+        key.lower(): _credential(key.lower(), value)
+        for key, value in owner.headers.items()
+    }
+    b = {
+        key.lower(): _credential(key.lower(), value)
+        for key, value in attacker.headers.items()
+    }
     if a == b:
         return "headers"
     for name in sorted(_CREDENTIAL_HEADERS & a.keys() & b.keys()):
