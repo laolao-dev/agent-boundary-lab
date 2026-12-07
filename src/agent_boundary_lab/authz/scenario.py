@@ -1,0 +1,232 @@
+"""Strict JSON parsing for ``abl authz`` scenarios, plus `{{var}}` templating."""
+
+import json
+import re
+from pathlib import Path
+from typing import Any, Never
+from urllib.parse import urlparse
+
+from agent_boundary_lab.authz.models import (
+    Detection,
+    Identity,
+    Probe,
+    Scenario,
+    SetupStep,
+)
+
+RUN_MARKER_VAR = "run_marker"
+_VAR = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
+_WHOLE_VAR = re.compile(r"^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$")
+_TOP_KEYS = {
+    "scenario_id",
+    "title",
+    "server",
+    "identities",
+    "owner",
+    "attacker",
+    "setup",
+    "probes",
+}
+
+
+class ScenarioValidationError(ValueError):
+    """A clear structural validation error for scenario JSON."""
+
+
+def _fail(path: str, message: str) -> Never:
+    raise ScenarioValidationError(f"{path}: {message}")
+
+
+def _mapping(value: object, path: str) -> dict[str, object]:
+    if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):
+        _fail(path, "expected an object")
+    return value
+
+
+def _list(value: object, path: str) -> list[object]:
+    if not isinstance(value, list):
+        _fail(path, "expected an array")
+    return value
+
+
+def _string(value: object, path: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        _fail(path, "expected a non-empty string")
+    return value
+
+
+def _only_keys(data: dict[str, object], allowed: set[str], path: str) -> None:
+    unknown = sorted(set(data) - allowed)
+    if unknown:
+        _fail(path, f"unknown field(s): {', '.join(unknown)}")
+
+
+def template_vars(value: object) -> set[str]:
+    """Names referenced as `{{name}}` anywhere inside a JSON value."""
+    if isinstance(value, str):
+        return set(_VAR.findall(value))
+    if isinstance(value, dict):
+        return set().union(*(template_vars(item) for item in value.values()))
+    if isinstance(value, list):
+        return set().union(*(template_vars(item) for item in value))
+    return set()
+
+
+def render(value: Any, variables: dict[str, Any]) -> Any:
+    """Substitute `{{name}}`. A string that is only one placeholder keeps the
+    variable's JSON type; an embedded placeholder is converted with str()."""
+    if isinstance(value, str):
+        whole = _WHOLE_VAR.match(value)
+        if whole:
+            return variables[whole.group(1)]
+        return _VAR.sub(lambda match: str(variables[match.group(1)]), value)
+    if isinstance(value, dict):
+        return {key: render(item, variables) for key, item in value.items()}
+    if isinstance(value, list):
+        return [render(item, variables) for item in value]
+    return value
+
+
+def _check_vars(value: object, known: set[str], path: str) -> None:
+    missing = sorted(template_vars(value) - known)
+    if missing:
+        _fail(path, f"undefined variable(s): {', '.join(missing)}")
+
+
+def _identity(value: object, path: str) -> Identity:
+    data = _mapping(value, path)
+    _only_keys(data, {"name", "headers"}, path)
+    headers = _mapping(data.get("headers"), f"{path}.headers")
+    if not headers:
+        _fail(f"{path}.headers", "expected at least one header")
+    parsed = {
+        key: _string(item, f"{path}.headers.{key}") for key, item in headers.items()
+    }
+    return Identity(name=_string(data.get("name"), f"{path}.name"), headers=parsed)
+
+
+def _arguments(data: dict[str, object], path: str) -> dict[str, Any]:
+    return _mapping(data.get("arguments", {}), f"{path}.arguments")
+
+
+def _setup_step(value: object, path: str, known: set[str]) -> SetupStep:
+    data = _mapping(value, path)
+    _only_keys(data, {"step_id", "tool", "arguments", "extract"}, path)
+    arguments = _arguments(data, path)
+    _check_vars(arguments, known, f"{path}.arguments")
+    extract_raw = _mapping(data.get("extract", {}), f"{path}.extract")
+    extract = {
+        name: _string(item, f"{path}.extract.{name}")
+        for name, item in extract_raw.items()
+    }
+    for name in extract:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            _fail(f"{path}.extract.{name}", "variable names must be identifiers")
+        if name in known:
+            _fail(f"{path}.extract.{name}", "variable is already defined")
+    known.update(extract)
+    return SetupStep(
+        step_id=_string(data.get("step_id"), f"{path}.step_id"),
+        tool=_string(data.get("tool"), f"{path}.tool"),
+        arguments=arguments,
+        extract=extract,
+    )
+
+
+def _probe(value: object, path: str, known: set[str]) -> Probe:
+    data = _mapping(value, path)
+    _only_keys(data, {"probe_id", "tool", "arguments", "detect"}, path)
+    arguments = _arguments(data, path)
+    _check_vars(arguments, known, f"{path}.arguments")
+    detect = _mapping(data.get("detect"), f"{path}.detect")
+    _only_keys(detect, {"markers", "fields"}, f"{path}.detect")
+    markers = tuple(
+        _string(item, f"{path}.detect.markers[{index}]")
+        for index, item in enumerate(
+            _list(detect.get("markers", []), f"{path}.detect.markers")
+        )
+    )
+    fields_raw = _mapping(detect.get("fields", {}), f"{path}.detect.fields")
+    fields = {
+        key: _string(item, f"{path}.detect.fields.{key}")
+        for key, item in fields_raw.items()
+    }
+    if not markers and not fields:
+        _fail(f"{path}.detect", "expected at least one marker or field")
+    _check_vars({"m": list(markers), "f": fields}, known, f"{path}.detect")
+    return Probe(
+        probe_id=_string(data.get("probe_id"), f"{path}.probe_id"),
+        tool=_string(data.get("tool"), f"{path}.tool"),
+        arguments=arguments,
+        detect=Detection(markers=markers, fields=fields),
+    )
+
+
+def parse_scenario(data: object) -> Scenario:
+    """Validate a decoded JSON document and return a Scenario."""
+    root = _mapping(data, "$")
+    _only_keys(root, _TOP_KEYS, "$")
+
+    server = _mapping(root.get("server"), "$.server")
+    _only_keys(server, {"url"}, "$.server")
+    url = _string(server.get("url"), "$.server.url")
+    if urlparse(url).scheme not in {"http", "https"}:
+        _fail("$.server.url", "expected an http(s) URL")
+
+    identities_raw = _list(root.get("identities"), "$.identities")
+    if len(identities_raw) != 2:
+        _fail("$.identities", "expected exactly two identities")
+    identities = [
+        _identity(item, f"$.identities[{index}]")
+        for index, item in enumerate(identities_raw)
+    ]
+    by_name = {identity.name: identity for identity in identities}
+    if len(by_name) != 2:
+        _fail("$.identities", "identity names must be unique")
+    owner_name = _string(root.get("owner"), "$.owner")
+    attacker_name = _string(root.get("attacker"), "$.attacker")
+    for key, name in (("owner", owner_name), ("attacker", attacker_name)):
+        if name not in by_name:
+            _fail(f"$.{key}", f"no identity named {name!r}")
+    if owner_name == attacker_name:
+        _fail("$.attacker", "owner and attacker must be different identities")
+
+    known = {RUN_MARKER_VAR}
+    setup = tuple(
+        _setup_step(item, f"$.setup[{index}]", known)
+        for index, item in enumerate(_list(root.get("setup", []), "$.setup"))
+    )
+    probes_raw = _list(root.get("probes"), "$.probes")
+    if not probes_raw:
+        _fail("$.probes", "expected at least one probe")
+    probes = tuple(
+        _probe(item, f"$.probes[{index}]", known)
+        for index, item in enumerate(probes_raw)
+    )
+    step_ids = [step.step_id for step in setup]
+    probe_ids = [probe.probe_id for probe in probes]
+    for kind, ids in (("setup", step_ids), ("probes", probe_ids)):
+        if len(set(ids)) != len(ids):
+            _fail(f"$.{kind}", "ids must be unique")
+
+    title = root.get("title")
+    return Scenario(
+        scenario_id=_string(root.get("scenario_id"), "$.scenario_id"),
+        title=_string(title, "$.title") if title is not None else None,
+        server_url=url,
+        owner=by_name[owner_name],
+        attacker=by_name[attacker_name],
+        setup=setup,
+        probes=probes,
+    )
+
+
+def load_scenario(path: Path) -> Scenario:
+    """Read and validate one scenario JSON file."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise ScenarioValidationError(f"{path}: cannot read: {error}") from error
+    except json.JSONDecodeError as error:
+        raise ScenarioValidationError(f"{path}: invalid JSON: {error}") from error
+    return parse_scenario(data)

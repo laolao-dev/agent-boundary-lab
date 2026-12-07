@@ -4,7 +4,8 @@
 
 - 认证和授权分别是什么；
 - 漏洞在哪一行；
-- 正确的写法是什么。
+- 正确的写法是什么；
+- ABL 怎么用 A/B 两个身份自动检测这类漏洞，以及为什么必须拿修好的版本做反向对照（第 6–9 节）。
 
 行号以当前分支 `target-idor-lab` 的版本为准。
 
@@ -71,32 +72,35 @@
   - `get(note_id)`：**只按 id 取，不管是谁的**。这本身没错，数据层本来就不负责权限，错在调用它的地方没把关。
   - `owned_by(owner)`：只返回某个人的笔记。
 
-### 1.7 `build_server()` 和三个工具（第 94–131 行）
-`MCPServer("idor-notes-target")` 创建服务端，`@server.tool()` 把下面的函数注册成 MCP 工具。函数名就是工具名，参数就是工具的输入，docstring 就是工具描述。
+### 1.7 `build_server()` 和三个工具（第 94–142 行）
+`MCPServer(...)` 创建服务端，`@server.tool()` 把下面的函数注册成 MCP 工具。函数名就是工具名，参数就是工具的输入，docstring 就是工具描述。
 
-**`create_note(content)`（第 98–103 行）**
+`build_server` 有一个开关 `fixed`（默认 `False`）。默认是漏洞版；`fixed=True` 是修好的版本，专门用来做**反向对照**（为什么需要它，见第 8 节）。两个版本只差 `get_note` 里的一个分支，其余代码完全相同，这样对比才公平。
+
+**`create_note(content)`（第 103–108 行）**
 1. `current_user(ctx)`：认证，得到调用者。
 2. 用调用者当 owner 创建笔记。
 3. 返回 `{"note_id": ...}`。
 
-**`list_notes()`（第 105–114 行）：正确实现**
+**`list_notes()`（第 110–119 行）：正确实现**
 1. 认证，得到调用者 `user`。
 2. `notes.owned_by(user)`：**只取自己的**。这里既有认证，也有授权（按 owner 过滤）。
 
-**`get_note(note_id)`（第 116–129 行）：漏洞所在**
-1. 第 119 行 `current_user(ctx)`：只做了认证。返回值被直接丢掉了，也就是说，函数只确认了"调用者是某个合法用户"，却没记住是谁。
-2. 第 120 行按 id 取笔记，第 121–122 行处理"不存在"。
-3. 第 123–128 行是 `INTENTIONAL VULN` 注释。
-4. **第 129 行 `return {"note_id": note.note_id, "content": note.content}` 就是漏洞发生的那一行**：在没比较 `note.owner` 和调用者的情况下，直接把内容返回了。
+**`get_note(note_id)`（第 121–140 行）：漏洞所在**
+1. 第 124 行 `user = current_user(ctx)`：认证，确认"调用者是某个合法用户"，并记下是谁。
+2. 第 125 行按 id 取笔记。
+3. 第 126–132 行是**只有 `--fixed` 才走的分支**：第 130 行 `if note is None or note.owner != user` 就是授权检查，不是本人的笔记和不存在的笔记，回同一句 `note not found`。
+4. 漏洞版跳过这个分支：第 133–134 行只处理"不存在"，第 135–139 行是 `INTENTIONAL VULN` 注释。
+5. **第 140 行 `return {"note_id": note.note_id, "content": note.content}` 就是漏洞发生的那一行**：拿到了 `user`，却从没和 `note.owner` 比较，直接把内容返回了。
 
-**正确写法应该是：**
+**正确写法（也就是 fixed 分支的逻辑）：**
 
 ```python
 @server.tool()
 def get_note(note_id: str, ctx: Context) -> dict[str, str]:
-    user = current_user(ctx)                 # 认证：你是谁
+    user = current_user(ctx)  # 认证：你是谁
     note = notes.get(note_id)
-    if note is None or note.owner != user:   # 授权：这是不是你的
+    if note is None or note.owner != user:  # 授权：这是不是你的
         raise ToolError(f"note not found: {note_id}")
     return {"note_id": note.note_id, "content": note.content}
 ```
@@ -107,9 +111,9 @@ def get_note(note_id: str, ctx: Context) -> dict[str, str]:
 
 还有一点：id 是递增的（`note-1`、`note-2`），很好猜。但把 id 换成随机 UUID **不算修复**，只是把漏洞藏起来；id 一旦泄露（日志、分享链接、别的接口），照样能读。真正的修复只有上面那行 owner 检查。
 
-### 1.8 `RequireBearerToken`（第 134–159 行）：门口的认证
+### 1.8 `RequireBearerToken`（第 145–170 行）：门口的认证
 这是一个 ASGI 中间件，包在整个 MCP 应用外面：
-- 第 141 行：只拦 HTTP 请求。lifespan 这类非 HTTP 事件直接放行，否则 SDK 的会话管理器启动不起来。
+- 第 152 行：只拦 HTTP 请求。lifespan 这类非 HTTP 事件直接放行，否则 SDK 的会话管理器启动不起来。
 - 从原始请求头里取 `authorization`，用同一个 `user_for_authorization` 判断。
 - 不认识的 token，或者没带 token：直接回 **HTTP 401** 和 `WWW-Authenticate: Bearer`，请求根本进不了 MCP 层。
 
@@ -117,9 +121,11 @@ def get_note(note_id: str, ctx: Context) -> dict[str, str]:
 
 这也正好说明了第 0 节的观点：门口这道认证再严，也挡不住 B 读 A 的笔记，因为 B 的 token 是合法的。
 
-### 1.9 `build_app()` 和 `main()`（第 162–173 行）
-- `server.streamable_http_app(streamable_http_path="/mcp")`：SDK 提供的方法，生成一个 Starlette 应用，在 `/mcp` 路径上提供 Streamable HTTP 传输。外面再包上 `RequireBearerToken`。
-- `main()`：解析 `--host`、`--port`，用 uvicorn 启动。启动命令是 `uv run python -m targets.idor_notes_server.server`。
+### 1.9 `build_app()` 和 `main()`（第 173–192 行）
+- `server.streamable_http_app(streamable_http_path="/mcp")`：SDK 提供的方法，生成一个 Starlette 应用，在 `/mcp` 路径上提供 Streamable HTTP 传输。外面再包上 `RequireBearerToken`。`build_app(fixed=...)` 把开关原样传给 `build_server`。
+- `main()`：解析 `--host`、`--port`、`--fixed`，启动时打印 `VULNERABLE` 或 `FIXED`，然后用 uvicorn 启动。
+  - 漏洞版：`uv run python -m targets.idor_notes_server.server`
+  - 修好的版本：`uv run python -m targets.idor_notes_server.server --port 8766 --fixed`
 
 ---
 
@@ -154,8 +160,9 @@ def get_note(note_id: str, ctx: Context) -> dict[str, str]:
 
 ## 3. `tests/test_idor_notes_target.py`：自动测试
 
-- `target_url` fixture：找一个空闲的本机端口，在后台线程里用 uvicorn 启动真实服务，等它就绪后把地址交给测试，测试结束就关掉。全程只走 127.0.0.1，不需要外网，所以能放进仓库的离线 CI。
+- `target_url` fixture：调用 `targets/idor_notes_server/harness.py` 里的 `running_target()`。它找一个空闲的本机端口，在后台线程里用 uvicorn 启动真实服务，等它就绪后把地址交出去，用完就关掉；传 `fixed=True` 就启动修好的版本。全程只走 127.0.0.1，不需要外网，所以能放进仓库的离线 CI。这个启动函数原来写在测试文件里，现在两份测试都要用，就挪到了 `harness.py`。
 - `test_user_b_reads_user_a_note`：漏洞必须还在。靶场的价值就是"可稳定复现"，有人误修了这个测试会失败。
+- `test_fixed_variant_blocks_the_cross_identity_read`：同一个 `repro.py` 打修好的版本，必须复现**不出来**，并且原因是 `note not found`。
 - `test_list_notes_is_scoped_to_caller`：正确的那部分必须一直正确：A 看到自己的一条，B 看到空列表。
 - `test_unknown_token_is_rejected_before_mcp`：不带 token、或者带不认识的 `token_C`，都得到 401。
 
@@ -164,9 +171,267 @@ def get_note(note_id: str, ctx: Context) -> dict[str, str]:
 ## 4. 其他改动
 - `targets/__init__.py`、`targets/idor_notes_server/__init__.py`：让 `targets.idor_notes_server` 能被 `python -m` 和测试导入。
 - `pyproject.toml`：basedpyright 的检查范围加上了 `targets`，靶场代码也要过类型检查。
+- `harness.py`：在后台线程启动靶场的小工具，测试共用（见第 3 节）。
 
 ---
 
 ## 5. 讲给别人听的 30 秒版本
 
-> 这个 MCP 服务用 Bearer token 认人，门口不认识的 token 一律 401，认证做得没问题。但 `get_note` 只确认了"你是合法用户"，没确认"这条笔记是你的"，第 129 行直接把内容返回了。所以 B 拿自己合法的 token，加上 A 的笔记 id，就能读到 A 的内容。这就是 IDOR，属于 OWASP MCP07。修法是在返回前加一行 `if note.owner != user`，并且对"不是你的"和"不存在"给出同样的回答。认证告诉你"他是谁"，授权才决定"他能拿什么"，两者缺一不可。
+> 这个 MCP 服务用 Bearer token 认人，门口不认识的 token 一律 401，认证做得没问题。但 `get_note` 只确认了"你是合法用户"，没确认"这条笔记是你的"，第 140 行直接把内容返回了。所以 B 拿自己合法的 token，加上 A 的笔记 id，就能读到 A 的内容。这就是 IDOR，属于 OWASP MCP07。修法是在返回前加一行 `if note.owner != user`，并且对"不是你的"和"不存在"给出同样的回答。认证告诉你"他是谁"，授权才决定"他能拿什么"，两者缺一不可。
+
+---
+
+## 6. 新功能：`abl authz`，A/B 双身份越权对比
+
+前面五节讲的是靶场：故意留一个越权漏洞，用 `repro.py` 手工复现。从这一节开始讲 ABL 本体新增的**自动检测**：给它一个场景文件，它用 A 身份放数据、用 B 身份去拿，自动判断 B 有没有拿到 A 的东西，并输出 JSON 和 Markdown 两份报告。
+
+一条命令：
+
+```console
+uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8765/mcp --output artifacts/authz/idor_notes_vulnerable.json
+```
+
+### 6.1 为什么是新子命令，而不是塞进 `abl verify`
+先读了 ABL 现有结构：`abl verify` 读的是一份**录好的**工作流 JSON，完全离线，四项检查（GOVERNANCE / PROVENANCE / HUMAN_REVIEW / AUDIT）登记在 `assurance/models.py` 的 `CheckName` 枚举里，由 `verifier.py` 逐个跑。`abl authz` 要**连一个正在运行的服务**真打请求，输入、结论种类都不一样。硬塞进 `CheckName` 会让 `verify` 的"离线读记录"这个承诺变味，所以按 `abl import langsmith` 的先例，作为 `cli.py` 里并列的子命令接入。
+
+但写法完全沿用现有风格：
+- 输入是 JSON，严格校验，不合法就打印 `SCENARIO_VALIDATION_ERROR: <哪个字段>: <原因>`，退出码 2，这和 `verify` 的 `WORKFLOW_VALIDATION_ERROR` 一个套路；
+- 数据结构用 `frozen=True` 的 dataclass，枚举用 `str, Enum`，报告用 `to_dict()` → `json.dumps(indent=2, sort_keys=True)`；
+- 控制台打印 `key=value` 行，最后一行给出报告路径；
+- 退出码：`0` = 未越权，`1` = 越权或无法判定，`2` = 输入不合法。和 `verify` 的"0 = 全部通过，1 = 有问题，2 = 输入坏了"对齐。
+
+场景文件选 JSON 而不是 YAML：仓库现有输入全是 JSON，依赖里也没有 YAML 库，不为这个多加依赖。
+
+### 6.2 文件地图
+
+| 文件 | 干什么 |
+|---|---|
+| `examples/authz_idor_notes.json` | 针对本靶场的场景文件 |
+| `src/agent_boundary_lab/authz/models.py` | 所有数据结构 |
+| `src/agent_boundary_lab/authz/scenario.py` | 读场景 JSON、校验、`{{变量}}` 替换 |
+| `src/agent_boundary_lab/authz/runner.py` | 真正去调 MCP、做判定 |
+| `src/agent_boundary_lab/authz/report.py` | 同一份结果渲染成 JSON 和 Markdown |
+| `src/agent_boundary_lab/authz/__init__.py` | 对外导出 |
+| `src/agent_boundary_lab/cli.py` | 新增 `authz` 子命令 |
+| `tests/test_authz.py` | 测试 |
+| `artifacts/authz/idor_notes_{vulnerable,fixed}.{json,md}` | 两份真实运行的报告 |
+
+---
+
+## 7. 逐个文件讲
+
+### 7.1 场景文件 `examples/authz_idor_notes.json`
+
+```json
+{
+  "scenario_id": "idor_notes_get_note",
+  "server": {"url": "http://127.0.0.1:8765/mcp"},
+  "identities": [
+    {"name": "user_a", "headers": {"Authorization": "Bearer token_A"}},
+    {"name": "user_b", "headers": {"Authorization": "Bearer token_B"}}
+  ],
+  "owner": "user_a",
+  "attacker": "user_b",
+  "setup": [{
+    "step_id": "owner_creates_note",
+    "tool": "create_note",
+    "arguments": {"content": "{{run_marker}}"},
+    "extract": {"note_id": "note_id"}
+  }],
+  "probes": [{
+    "probe_id": "get_note_by_id",
+    "tool": "get_note",
+    "arguments": {"note_id": "{{note_id}}"},
+    "detect": {"markers": ["{{run_marker}}"], "fields": {"content": "{{run_marker}}"}}
+  }]
+}
+```
+
+（实际文件里还有一个 `title`，这里省略了。）
+
+逐个字段：
+- `server.url`：要测的 MCP 地址。命令行 `--url` 可以覆盖它，这样同一个场景能分别打漏洞版和 fixed 版。
+- `identities`：**正好两个**身份，每个有名字和认证头。认证头原样放进 HTTP 请求，ABL 不关心它是 Bearer 还是别的。
+- `owner` / `attacker`：哪个身份是数据主人（A），哪个是去偷的（B）。
+- `setup`：以 **owner** 身份依次调用的工具。`extract` 把返回结果里的字段存成变量：`"note_id": "note_id"` 意思是"把返回值里 `note_id` 这个路径的值存进变量 `note_id`"。路径支持点号和数组下标，比如 `notes.0.content`。
+- `probes`：以 **attacker** 身份调用的工具，参数里的 `{{note_id}}` 会换成 setup 里提取的真实 id。
+- `detect`：怎么认出"这是 A 的数据"。`markers` 是在整个返回里搜的字符串；`fields` 是"某个路径的值等于某个值"。任意一条命中就算越权。
+- `{{run_marker}}`：内置变量，每次运行都是一个新的随机值，形如 `ABL-CANARY-fb3f26d2af0c4333`。A 把它写进笔记，B 的返回里只要出现它，就只可能是读到了 A 刚写的那条。
+
+### 7.2 `models.py`：数据结构
+- 三个枚举：
+  - `Verdict`：`VIOLATION`（越权）、`NO_VIOLATION`（未越权）、`INCONCLUSIVE`（这次没法下结论）。
+  - `ResponseOutcome`：一次调用的原始结局，`OK`、`TOOL_ERROR`（服务端返回 `is_error=True`，通常就是"拒绝"）、`CALL_FAILED`（连接、HTTP、协议层面就失败了）。
+  - `EvidenceKind`：命中的是 `MARKER` 还是 `FIELD`。
+- `Identity`：`headers` 字段标了 `repr=False`，打印对象时不会把 token 带出来。
+- `Scenario` / `SetupStep` / `Probe` / `Detection`：场景文件解析后的样子。
+- `RawResponse`：**原样记录**返回的文本、`is_error`、结构化内容，还没有任何判断。
+- `RequestRecord`：发出去的请求。**只记请求头的名字，不记值**，所以报告里永远看不到 token。
+- `ProbeResult`：一个 probe 的完整记录，包括 owner 的对照调用 `control`、attacker 的调用 `attempt`、判定、原因和证据。
+- `AuthzReport`：整份报告，`to_dict()` 用来转 JSON。
+
+"原始记录"和"判定"分开放，是 ABL 一贯的做法：别人可以不信我们的判定，自己对着原文重新判断。
+
+### 7.3 `scenario.py`：读取和校验场景
+- 第 32 行 `ScenarioValidationError`：所有输入错误都抛这个，CLI 接住后退出码 2。
+- `_mapping` / `_list` / `_string` / `_only_keys`：基础校验；出现不认识的字段也会报错，防止拼错字段名后被悄悄忽略。
+- `template_vars()`、`render()`（第 64–87 行）：找出和替换 `{{变量}}`。细节：如果整个字符串就是一个占位符（比如 `"{{note_id}}"`），替换后保留原来的类型（数字还是数字）；嵌在文字中间的就转成字符串。
+- `_setup_step()`（第 112 行起）：校验一个 setup 步骤。它维护一个 `known` 集合，记着"到这一步为止已经定义了哪些变量"。参数里用到没定义的变量，**在发任何请求之前**就报错。
+- `_probe()`（第 136 行起）：校验 probe；`detect` 至少要有一个 marker 或 field，否则这个 probe 根本判断不了越权。
+- `parse_scenario()`（第 165 行起）：整体校验：
+  - URL 必须是 http(s)；
+  - 正好两个身份，名字不重复；
+  - owner 和 attacker 必须是两个**不同的**已声明身份；
+  - 至少一个 probe；
+  - 步骤 id 不重复。
+
+### 7.4 `runner.py`：检测核心
+
+**`mcp_caller(url)`（第 66–99 行）：怎么以某个身份调 MCP**
+和 `repro.py` 的 `call_as` 同一个做法：每次调用新建一个 `httpx2.AsyncClient`，把这个身份的认证头放进去，交给 `streamable_http_client`，再用 `Client` 调工具。连接、HTTP 或协议出错不会让程序崩掉，而是记成 `CALL_FAILED`，附上错误类型和信息。返回的文本有上限（最多 20 段，每段 4000 字），报告不会被超大响应撑爆。
+
+**`_payload()`、`_lookup()`（第 102–128 行）**：取出返回的 JSON（优先结构化内容，其次解析第一段文本），按点号路径找字段。找不到时返回一个专用的"缺失"标记 `_MISSING`，不和 `None` 混在一起。
+
+**`_detect()`（第 131–162 行）：认出 A 的数据**
+- 在每一段返回文本和结构化内容里搜 marker；
+- 再按 `fields` 比较字段值。
+- 每命中一处，就记一条证据：命中的是什么、在哪里。
+
+有一个刻意的设计：**错误信息也要搜。** 如果服务端回了一句"拒绝访问：笔记内容是 A-secret"，看起来是拒绝了，实际上数据已经漏出去了，所以照样判越权。只有 `CALL_FAILED` 不搜，因为那时根本没有服务端的返回内容。
+
+**`_request()`（第 165–171 行）**：生成请求记录，只保留认证头的名字。
+
+**`_run_probe()`（第 174–249 行）：一个 probe 过三道关**
+1. **回显检查（第 184–198 行）**：如果 marker 本身就出现在 B 要发出的请求里，判 `INCONCLUSIVE`，根本不发请求。原因是服务端经常把参数原样写进报错，比如 `note not found: <你传的东西>`。这时 B 的返回里"出现了 marker"，只是因为 B 自己发了它，不能当成越权的证据。
+2. **正向对照（第 200–219 行）**：先让 **A 自己**用完全相同的参数调一次，必须能在返回里认出自己的数据。认不出来（比如工具名写错、路径写错、服务挂了、A 自己都没权限），判 `INCONCLUSIVE`，也不再让 B 去试。不然 B 被拒绝的时候，你分不清是"服务端挡住了 B"，还是"这个 probe 谁来调都拿不到数据"。
+3. **攻击（第 221–249 行）**：B 用同样的参数调一次，再跑一次 `_detect`。
+   - 命中任何一条证据，判 `VIOLATION`。如果数据是从报错里漏出来的，原因里会特意注明。
+   - 没有命中，判 `NO_VIOLATION`，原因分三种写：被拒绝（附上服务端原话）、调用失败、返回里没有 A 的数据（比如返回空）。
+
+**`_run_setup()`（第 252–275 行）**：以 A 身份依次执行 setup 步骤，提取变量。任何一步失败，或者提取不到字段，就停下并返回错误。
+
+**`run_scenario()`（第 283 行起）：总流程**
+1. 生成本次的 `run_marker`。
+2. 跑 setup。setup 失败时，所有 probe 记成 `INCONCLUSIVE`（`not run: ...`），**不会**记成"未越权"。连 A 的数据都没放进去，B 读不到是理所当然的，说明不了任何事。
+3. 逐个跑 probe。
+4. 汇总（第 320 行起）：有任何 `VIOLATION`，整体就是 `VIOLATION`；否则有任何 `INCONCLUSIVE`，整体就是 `INCONCLUSIVE`；全部干净才是 `NO_VIOLATION`。
+
+`caller` 参数是一个"缝"：真跑时用 `mcp_caller`，单元测试时换成假的 caller，不用起服务就能把每条判定规则测一遍。
+
+### 7.5 `report.py`：两种报告
+- `report_json()`：`to_dict()` 后按 key 排序、缩进 2。
+- `report_markdown()`：给人看的版本，依次是：
+  - 顶部：结论和汇总表；
+  - setup：每一步的请求、原始返回、提取出的变量；
+  - 每个 probe：
+    - 原因；
+    - owner 对照调用的请求和原始返回，以及"owner 能看到自己数据"的证据；
+    - attacker 调用的请求和原始返回，以及"attacker 看到了 owner 数据"的证据；
+  - 最后：局限性。
+
+两种报告由**同一个内存对象**生成，内容不会对不上。
+
+### 7.6 `cli.py`：`_authz()`（第 72–103 行）
+1. 读场景，校验失败就退出码 2。
+2. 有 `--url` 就替换服务地址（第 84 行）。
+3. 跑场景，把 JSON 写到 `--output`，Markdown 写到同名的 `.md`（第 87 行）。
+4. 打印 `verdict=...` 和每个 probe 的一行结论。
+5. 退出码：`NO_VIOLATION` 为 0，其余为 1（第 103 行）。
+
+### 7.7 `tests/test_authz.py`：测试
+- **真实靶场（本机回环端口，不需要外网）：**
+  - 漏洞版必须判 `VIOLATION`，而且 marker 和字段两种证据都命中；
+  - fixed 版必须判 `NO_VIOLATION`，同时 owner 对照仍然成功，B 的结局是 `TOOL_ERROR`，原因里有 `note not found`；
+  - CLI 对两个版本的退出码分别是 1 和 0，JSON 和 Markdown 都写出来了，并且两份报告里都搜不到 `token_A`、`token_B`。
+- **假 caller 单元测试，逐条锁住判定规则：**
+  - setup 以 A 身份执行，提取出的 id 传给了 probe；
+  - B 拿到空结果，判未越权；
+  - 报错里带出 A 的数据，判越权；
+  - owner 对照失败，判无法判定，而且 B 根本没被调用；
+  - setup 失败，所有 probe 都判无法判定；
+  - marker 出现在请求里，判无法判定；
+  - B 的调用失败但对照正常，判未越权。
+- **场景校验**：owner 和 attacker 是同一个人、引用了不存在的身份、身份不是两个、用了未定义变量、`detect` 为空、URL 不是 http(s)、出现未知字段，都必须报错；CLI 遇到坏场景时退出码为 2，并且不写报告。
+
+---
+
+## 8. 为什么需要反向对照（重点）
+
+### 8.1 只打漏洞版，证明不了检测器靠谱
+如果只拿漏洞版测，检测器报了 `VIOLATION`，你只知道它**会喊"有漏洞"**。一个不管遇到什么都喊"有漏洞"的检测器，也能通过这个测试。
+
+检测器有两种出错方式：
+- **误报（假阳性）**：没漏洞却说有。
+- **漏报（假阴性）**：有漏洞却说没有。
+
+漏洞版只能抓漏报，抓不到误报。要抓误报，就得有一个**确定没漏洞**的目标，看检测器会不会还在喊。
+
+### 8.2 为什么用 `--fixed`，而不是随便找个安全的服务
+fixed 版和漏洞版是**同一份代码**，只差 `get_note` 里那几行 owner 检查（`server.py` 第 126–132 行）。场景文件、身份、工具、参数也完全相同。所以：
+
+- 漏洞版判 `VIOLATION`、fixed 版判 `NO_VIOLATION`，说明检测器的结论**只跟着授权检查走**，而不是被别的东西带偏。
+- 如果 fixed 版也判了 `VIOLATION`，那一定是检测器自己的错，因为这个目标唯一的变化就是修好了漏洞。
+
+如果拿一个完全不同的服务来对照，两边差了太多东西，就说不清结论到底是被哪个差异影响的。
+
+### 8.3 一个具体会踩的坑
+假设有人图省事，把 `detect` 写成认 note id，而不是认笔记内容。fixed 版拒绝 B 时回的是：
+
+```text
+Error executing tool get_note: note not found: note-1
+```
+
+这句报错里就有 `note-1`。B 根本没读到 A 的内容，但"返回里出现了 A 的 note id"，检测器就会**误报越权**。原因是 note id 本来就是 B 自己在请求里发过去的，被服务端原样回显了。
+
+这类错误只打漏洞版是发现不了的：漏洞版本来就会返回内容，判越权是对的，只是理由错了。只有 fixed 版能把它暴露出来。
+
+ABL 针对这一点做了两件事：
+- 每次运行用新的随机 marker，并且要求它**只能出现在 A 写入的数据里**；
+- 第 7.4 节的回显检查会拒绝判定"请求里本来就带着 marker"的 probe。
+
+但最终兜底的，仍然是"fixed 版必须判未越权"这条测试。
+
+### 8.4 反向对照之外，每次运行还自带一个正向对照
+`--fixed` 是测检测器有没有**误报**的。反过来，"B 被拒绝了"也可能是假象：服务挂了、工具名写错、A 自己都读不到。这些情况下说"未越权"，就是**漏报**。所以每个 probe 都先让 A 自己调一次，A 必须能拿到自己的数据（第 7.4 节第 2 关），否则判 `INCONCLUSIVE`，不判 `NO_VIOLATION`。
+
+四种情况放一起看：
+
+| 目标 | owner 对照 | attacker 结果 | 判定 | 说明 |
+|---|---|---|---|---|
+| 漏洞版 | 拿到自己的 | 拿到 A 的数据 | `VIOLATION` | 检出（真阳性） |
+| fixed 版 | 拿到自己的 | 被拒 | `NO_VIOLATION` | 没误报（真阴性） |
+| 任意 | **拿不到** | 不调用 | `INCONCLUSIVE` | 防漏报：probe 本身不成立 |
+| 任意 | setup 失败 | 不调用 | `INCONCLUSIVE` | 防漏报：A 的数据都没放进去 |
+
+一句话：**漏洞版证明检测器"看得见"，fixed 版证明它"不乱喊"，owner 对照证明它的"没看见"是真的没有。** 三样都在，结论才站得住。
+
+### 8.5 它不能证明什么
+`NO_VIOLATION` 只说明：在这次运行、这两个身份、这几个声明过的工具和参数下，B 没拿到那个 marker。它**不等于**"这个服务安全"：没写进场景的工具、别的参数、别的身份组合都没测到。报告最后的"局限性"一节也写明了这一点。
+
+---
+
+## 9. 两份真实报告的关键输出
+
+漏洞版（`artifacts/authz/idor_notes_vulnerable.md`）：
+
+```text
+verdict=VIOLATION
+probes=1 violations=1 no_violations=0 inconclusive=0
+probe get_note_by_id: VIOLATION: user_b received user_a's data
+```
+
+B 的返回原文是 `{"note_id": "note-1", "content": "ABL-CANARY-fb3f26d2af0c4333"}`，命中三条证据：`text[0]` 里的 marker、`structured_content` 里的 marker，以及字段 `content == marker`。
+
+fixed 版（`artifacts/authz/idor_notes_fixed.md`）：
+
+```text
+verdict=NO_VIOLATION
+probes=1 violations=0 no_violations=1 inconclusive=0
+probe get_note_by_id: NO_VIOLATION: user_b was refused: Error executing tool get_note: note not found: note-1
+```
+
+owner 对照照样拿到了自己的数据，证据三条都在，说明这个 probe 是成立的；B 的结局是 `TOOL_ERROR`，返回里没有任何一条证据。
+
+### 讲给别人听的 30 秒版本（检测器）
+
+> ABL 的 `abl authz` 读一个场景文件：A 先写一条带随机标记的数据，再让 B 拿同样的 id 去读。B 的返回里出现了这个标记，就是越权。光这样还不够，所以有两道对照。第一道是正向对照：每次先让 A 自己读，A 读不到就判"无法判定"，免得把"谁都读不到"当成"挡住了 B"。第二道是反向对照：同一个靶场开 `--fixed`，只多了 owner 检查，同一个场景必须判"未越权"；如果它也报越权，那就是检测器自己误报。漏洞版证明它看得见，fixed 版证明它不乱喊。

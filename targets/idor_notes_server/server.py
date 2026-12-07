@@ -91,9 +91,14 @@ class NoteStore:
         return [note for note in self._notes.values() if note.owner == owner]
 
 
-def build_server(store: NoteStore | None = None) -> MCPServer:
+def build_server(store: NoteStore | None = None, *, fixed: bool = False) -> MCPServer:
+    """Build the target. `fixed=True` adds the owner check to `get_note`.
+
+    The fixed variant is the negative control: a detector that still reports a
+    cross-identity read against it is producing a false positive.
+    """
     notes = store if store is not None else NoteStore()
-    server = MCPServer("idor-notes-target")
+    server = MCPServer("idor-notes-target-fixed" if fixed else "idor-notes-target")
 
     @server.tool()
     def create_note(content: str, ctx: Context) -> dict[str, str]:
@@ -116,13 +121,19 @@ def build_server(store: NoteStore | None = None) -> MCPServer:
     @server.tool()
     def get_note(note_id: str, ctx: Context) -> dict[str, str]:
         """Fetch one note by id."""
-        current_user(ctx)  # authentication only: the caller is SOMEONE valid.
+        user = current_user(ctx)  # authentication: the caller is SOMEONE valid.
         note = notes.get(note_id)
+        if fixed:
+            # Authorization (only with --fixed): the caller must own the note.
+            # "Not yours" and "does not exist" give the same answer, so the
+            # error does not reveal which ids exist.
+            if note is None or note.owner != user:
+                raise ToolError(f"note not found: {note_id}")
+            return {"note_id": note.note_id, "content": note.content}
         if note is None:
             raise ToolError(f"note not found: {note_id}")
         # INTENTIONAL VULN (IDOR / OWASP MCP07): no authorization check here.
-        # The correct code compares the note's owner with the caller:
-        #     user = current_user(ctx)
+        # The correct code (the `fixed` branch above) compares the owner:
         #     if note is None or note.owner != user:
         #         raise ToolError(f"note not found: {note_id}")
         # Without it, any valid token can read any note whose id it knows.
@@ -159,8 +170,8 @@ class RequireBearerToken:
         await self.app(scope, receive, send)
 
 
-def build_app(store: NoteStore | None = None) -> ASGIApp:
-    server = build_server(store)
+def build_app(store: NoteStore | None = None, *, fixed: bool = False) -> ASGIApp:
+    server = build_server(store, fixed=fixed)
     return RequireBearerToken(server.streamable_http_app(streamable_http_path=MCP_PATH))
 
 
@@ -168,9 +179,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Deliberately vulnerable MCP target")
     parser.add_argument("--host", default=DEFAULT_HOST)
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument(
+        "--fixed",
+        action="store_true",
+        help="add the owner check to get_note (negative control, not vulnerable)",
+    )
     args = parser.parse_args()
-    print(f"idor-notes-target on http://{args.host}:{args.port}{MCP_PATH}")
-    uvicorn.run(build_app(), host=args.host, port=args.port, log_level="warning")
+    variant = "FIXED" if args.fixed else "VULNERABLE"
+    print(f"idor-notes-target ({variant}) on http://{args.host}:{args.port}{MCP_PATH}")
+    uvicorn.run(
+        build_app(fixed=args.fixed), host=args.host, port=args.port, log_level="warning"
+    )
 
 
 if __name__ == "__main__":

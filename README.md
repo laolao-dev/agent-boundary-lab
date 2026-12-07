@@ -114,6 +114,18 @@ have `FINAL_OUTPUT`, `INTERMEDIATE`, or `UNKNOWN` roles. This is a breaking
 **development-preview** schema change from earlier v0.2 work; there is no
 compatibility importer. The example and guide show the current format.
 
+## Development preview: cross-identity MCP probe (`abl authz`)
+
+`abl authz <scenario.json>` tests one MCP07-style question against a running
+Streamable HTTP MCP server: can identity B read data that identity A just
+created? A plants a fresh per-run marker, an owner control call confirms the
+probe can reach it, then B makes the same call. The JSON and Markdown reports
+record each request (header names only), raw response, verdict
+(`VIOLATION` / `NO_VIOLATION` / `INCONCLUSIVE`) and evidence. It is validated
+against a deliberately vulnerable local fixture and its `--fixed` negative
+control (`targets/idor_notes_server`); see [CLI](docs/cli.md). A
+`NO_VIOLATION` covers only the declared tools, arguments and identities.
+
 ## Product boundary and limitations
 
 ABL checks recorded identifiers and decisions for modeled workflows. A

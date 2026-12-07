@@ -36,7 +36,32 @@ shows `GOVERNANCE=FAIL`, `PROVENANCE=PARTIAL`, `HUMAN_REVIEW=FAIL`, and
 omits that timestamp for stable review. Read [report semantics](assurance-semantics.md)
 and the [input schema](workflow-schema.md) before interpreting findings.
 
-The default example uses local synthetic data and makes no external calls.
+## `abl authz`: cross-identity (A/B) probe
+
+General form: `abl authz <scenario.json> [--url <mcp-url>] [--output <report.json>]`.
+Unlike `verify`, this command **connects to a running MCP server** over
+Streamable HTTP. The scenario declares two identities (name + auth headers),
+`setup` calls made as the owner (A) with `extract` into `{{variables}}`, and
+read-only `probes` made as the attacker (B). `{{run_marker}}` is a fresh
+per-run value the owner plants; B receiving it (or a declared field value) is a
+`VIOLATION`. Each probe is first called as the owner as a control; if the owner
+cannot see its own data the probe is `INCONCLUSIVE`, never `NO_VIOLATION`.
+
+The JSON report (default `artifacts/authz_report.json`) and a Markdown copy
+with the same stem record each request (header names only, never values), the
+raw response, the verdict and the evidence.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Every probe is `NO_VIOLATION`. |
+| `1` | At least one `VIOLATION`, or a probe is `INCONCLUSIVE`. |
+| `2` | Invalid arguments or scenario validation failure. |
+
+Example against the local fixture `targets/idor_notes_server` (vulnerable and
+`--fixed` negative control): see `examples/authz_idor_notes.json` and the
+reports in `artifacts/authz/`.
+
+The default `verify` example uses local synthetic data and makes no external calls.
 `abl verify` reads a recorded JSON workflow; it is not a universal interceptor
 for a running research agent. Output write failures are ordinary I/O errors,
 not the workflow-validation exit code `2`.

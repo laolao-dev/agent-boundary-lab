@@ -6,45 +6,31 @@ Runs the real Streamable HTTP server on a loopback port (no external network).
 from __future__ import annotations
 
 import asyncio
-import socket
-import threading
-import time
 from collections.abc import Iterator
 
 import httpx2
 import pytest
-import uvicorn
+from targets.idor_notes_server.harness import running_target
 from targets.idor_notes_server.repro import _payload, call_as, reproduce
-from targets.idor_notes_server.server import MCP_PATH, build_app
-
-
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
 
 
 @pytest.fixture
 def target_url() -> Iterator[str]:
-    port = _free_port()
-    config = uvicorn.Config(build_app(), host="127.0.0.1", port=port, log_level="error")
-    server = uvicorn.Server(config)
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 10
-    while not server.started:
-        if time.monotonic() > deadline:
-            raise RuntimeError("target server did not start")
-        time.sleep(0.05)
-    yield f"http://127.0.0.1:{port}{MCP_PATH}"
-    server.should_exit = True
-    thread.join(timeout=10)
+    with running_target() as url:
+        yield url
 
 
 def test_user_b_reads_user_a_note(target_url: str) -> None:
     result = asyncio.run(reproduce(target_url))
     assert result.reproduced, result.detail
     assert result.note_id is not None
+
+
+def test_fixed_variant_blocks_the_cross_identity_read() -> None:
+    with running_target(fixed=True) as url:
+        result = asyncio.run(reproduce(url))
+    assert not result.reproduced
+    assert "note not found" in result.detail
 
 
 def test_list_notes_is_scoped_to_caller(target_url: str) -> None:

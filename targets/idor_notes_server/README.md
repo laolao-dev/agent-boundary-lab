@@ -37,11 +37,42 @@ IDOR REPRODUCED
 The script exits with 0 when the IDOR reproduces and 1 otherwise, printing the
 reason (`IDOR NOT REPRODUCED: ...`).
 
+## Fixed variant (negative control)
+
+`--fixed` adds the owner check to `get_note`; everything else is identical.
+A detector that still reports a cross-identity read against it is wrong.
+
+```console
+uv run python -m targets.idor_notes_server.server --port 8766 --fixed
+```
+
+## Automated A/B detection with `abl authz`
+
+With the vulnerable server on 8765 and the fixed one on 8766:
+
+```console
+uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8765/mcp --output artifacts/authz/idor_notes_vulnerable.json
+uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8766/mcp --output artifacts/authz/idor_notes_fixed.json
+```
+
+Real output from 2026-12-07:
+
+```text
+verdict=VIOLATION
+probe get_note_by_id: VIOLATION: user_b received user_a's data
+...
+verdict=NO_VIOLATION
+probe get_note_by_id: NO_VIOLATION: user_b was refused: Error executing tool get_note: note not found: note-1
+```
+
+The full reports are in `artifacts/authz/`.
+
 ## Tests
 
 `tests/test_idor_notes_target.py` starts the server on a free loopback port and
-checks that the IDOR still reproduces, that `list_notes` stays scoped to the
-caller, and that a missing or unknown token is rejected with 401.
+checks that the IDOR still reproduces (and does not on `--fixed`), that
+`list_notes` stays scoped to the caller, and that a missing or unknown token is
+rejected with 401. `tests/test_authz.py` runs `abl authz` against both variants.
 
 ## Limitations
 
