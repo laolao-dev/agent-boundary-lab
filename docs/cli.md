@@ -60,10 +60,14 @@ read it, that probe is `INCONCLUSIVE` and every deny probe's `NO_VIOLATION` in
 the run is downgraded to `INCONCLUSIVE` (a refusal may only mean the
 attacker's token is broken); a `VIOLATION` stays a `VIOLATION`.
 
-Header values may reference the environment as `${NAME}`, so credentials stay
-out of the scenario file. `--env-file` adds `KEY=VALUE` lines (blank lines and
-`#` comments ignored) on top of the process environment. An unset or empty
-variable is a validation error (exit `2`); values are never printed.
+Header values may reference `${NAME}`, so credentials stay out of the
+scenario file. Names resolve **only** from the `KEY=VALUE` lines of
+`--env-file` (blank lines and `#` comments ignored), never from the process
+environment: a scenario someone else wrote, pointed at their own server, cannot
+pull `${GITHUB_TOKEN}` or any other ambient secret into a header. An unset or
+empty name is a validation error (exit `2`, before any call); values are never
+printed. Only run a scenario whose `server.url` you trust with the env file's
+credentials.
 
 The JSON report (default `artifacts/authz_report.json`) and a Markdown copy
 with the same stem record each request (header names only, never values), the

@@ -1,7 +1,6 @@
 """Strict JSON parsing for ``abl authz`` scenarios, plus `{{var}}` templating."""
 
 import json
-import os
 import re
 from collections.abc import Mapping
 from pathlib import Path
@@ -20,8 +19,11 @@ from agent_boundary_lab.authz.models import (
 RUN_MARKER_VAR = "run_marker"
 _VAR = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 _WHOLE_VAR = re.compile(r"^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$")
-# Header values may reference the environment, so credentials stay out of the
-# scenario file: "Authorization": "Bearer ${MEMOS_TOKEN_A}".
+# Header values may reference ${NAME}, so credentials stay out of the scenario
+# file: "Authorization": "Bearer ${MEMOS_TOKEN_A}". Names resolve only against
+# an explicitly supplied mapping (the CLI's --env-file), never the whole
+# process environment: a scenario from someone else, pointed at their server,
+# must not be able to send out ${GITHUB_TOKEN} or any other ambient secret.
 _ENV_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _TOP_KEYS = {
     "scenario_id",
@@ -103,7 +105,7 @@ def _expand_env(value: str, env: Mapping[str, str], path: str) -> str:
     def lookup(match: re.Match[str]) -> str:
         name = match.group(1)
         if not env.get(name):
-            _fail(path, f"environment variable {name} is not set")
+            _fail(path, f"${{{name}}} is not set in the env file")
         return env[name]
 
     return _ENV_REF.sub(lookup, value)
@@ -221,9 +223,10 @@ def _shared_credentials(owner: Identity, attacker: Identity) -> str | None:
 def parse_scenario(data: object, env: Mapping[str, str] | None = None) -> Scenario:
     """Validate a decoded JSON document and return a Scenario.
 
-    `${NAME}` in header values is replaced from `env` (default: the process
-    environment); an unset or empty variable is a validation error."""
-    env = os.environ if env is None else env
+    `${NAME}` in header values is replaced from `env` only (default: empty,
+    never the process environment); an unset or empty name is a validation
+    error."""
+    env = {} if env is None else env
     root = _mapping(data, "$")
     _only_keys(root, _TOP_KEYS, "$")
 

@@ -679,8 +679,36 @@ def test_header_env_references_are_expanded() -> None:
     "env", [{"ABL_T_A": "secret-aaa111"}, {"ABL_T_A": "x", "ABL_T_B": ""}]
 )
 def test_missing_env_reference_is_a_validation_error(env: dict[str, str]) -> None:
-    with pytest.raises(ScenarioValidationError, match="ABL_T_B is not set"):
+    with pytest.raises(ScenarioValidationError, match=r"\$\{ABL_T_B\} is not set"):
         parse_scenario(_env_scenario(), env)
+
+
+def test_env_references_never_read_the_process_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A scenario from someone else must not be able to pull ambient secrets
+    # (${GITHUB_TOKEN}, ...) into headers sent to a server it chooses.
+    monkeypatch.setenv("ABL_T_A", "ambient-aaa")
+    monkeypatch.setenv("ABL_T_B", "ambient-bbb")
+    with pytest.raises(ScenarioValidationError, match="not set"):
+        parse_scenario(_env_scenario())
+
+
+def test_cli_ignores_process_environment_without_env_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("ABL_T_A", "ambient-aaa")
+    monkeypatch.setenv("ABL_T_B", "ambient-bbb")
+    scenario = tmp_path / "scenario.json"
+    scenario.write_text(json.dumps(_env_scenario()), encoding="utf-8")
+    code = main(["authz", str(scenario), "--output", str(tmp_path / "r.json")])
+    assert code == 2  # rejected before any call; nothing was sent
+    captured = capsys.readouterr()
+    assert "not set" in captured.err
+    assert "ambient-" not in captured.out + captured.err
+    assert not (tmp_path / "r.json").exists()
 
 
 def test_env_references_to_the_same_token_are_rejected() -> None:

@@ -3,7 +3,6 @@
 import argparse
 import asyncio
 import json
-import os
 import sys
 from collections.abc import Sequence
 from dataclasses import asdict, replace
@@ -83,9 +82,8 @@ def _authz(
     scenario_path: Path, output: Path, url: str | None, env_file: Path | None = None
 ) -> int:
     try:
-        env = dict(os.environ)
-        if env_file is not None:
-            env.update(load_env_file(env_file))
+        # Only the explicit --env-file feeds ${NAME}; never os.environ.
+        env = load_env_file(env_file) if env_file is not None else {}
         scenario = load_scenario(scenario_path, env)
     except ScenarioValidationError as error:
         print(f"SCENARIO_VALIDATION_ERROR: {error}", file=sys.stderr)

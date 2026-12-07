@@ -273,16 +273,16 @@ uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8765/mcp 
 "原始记录"和"判定"分开放，是 ABL 一贯的做法：别人可以不信我们的判定，自己对着原文重新判断。
 
 ### 7.3 `scenario.py`：读取和校验场景
-- 第 38 行 `ScenarioValidationError`：所有输入错误都抛这个，CLI 接住后退出码 2。
+- 第 40 行 `ScenarioValidationError`：所有输入错误都抛这个，CLI 接住后退出码 2。
 - `_mapping` / `_list` / `_string` / `_only_keys`：基础校验；出现不认识的字段也会报错，防止拼错字段名后被悄悄忽略。
-- `template_vars()`、`render()`（第 70–93 行）：找出和替换 `{{变量}}`。细节：如果整个字符串就是一个占位符（比如 `"{{note_id}}"`），替换后保留原来的类型（数字还是数字）；嵌在文字中间的就转成字符串。
-- `_setup_step()`（第 131 行起）：校验一个 setup 步骤。它维护一个 `known` 集合，记着"到这一步为止已经定义了哪些变量"。参数里用到没定义的变量，**在发任何请求之前**就报错。
-- `_probe()`（第 155 行起）：校验 probe；`detect` 至少要有一个 marker 或 field，否则这个 probe 根本判断不了越权。
-- `parse_scenario()`（第 221 行起）：整体校验：
+- `template_vars()`、`render()`（第 72–95 行）：找出和替换 `{{变量}}`。细节：如果整个字符串就是一个占位符（比如 `"{{note_id}}"`），替换后保留原来的类型（数字还是数字）；嵌在文字中间的就转成字符串。
+- `_setup_step()`（第 133 行起）：校验一个 setup 步骤。它维护一个 `known` 集合，记着"到这一步为止已经定义了哪些变量"。参数里用到没定义的变量，**在发任何请求之前**就报错。
+- `_probe()`（第 157 行起）：校验 probe；`detect` 至少要有一个 marker 或 field，否则这个 probe 根本判断不了越权。
+- `parse_scenario()`（第 223 行起）：整体校验：
   - URL 必须是 http(s)；
   - 正好两个身份，名字不重复；
   - owner 和 attacker 必须是两个**不同的**已声明身份；
-  - 两个身份不能发送同一份凭证（`_shared_credentials()`，第 203 行起）：请求头完全相同，或者 `Authorization` / `Proxy-Authorization` / `Cookie` 的值相同，都直接报错。比较前先规范化（`_credential()`，第 193 行）：去掉首尾空白，认证方案名不分大小写，`bearer x` 和 `Bearer x` 算同一份。否则只是给同一个服务端身份起了两个名字，A 合法地读自己的数据，会被误报成越权；
+  - 两个身份不能发送同一份凭证（`_shared_credentials()`，第 205 行起）：请求头完全相同，或者 `Authorization` / `Proxy-Authorization` / `Cookie` 的值相同，都直接报错。比较前先规范化（`_credential()`，第 193 行）：去掉首尾空白，认证方案名不分大小写，`bearer x` 和 `Bearer x` 算同一份。否则只是给同一个服务端身份起了两个名字，A 合法地读自己的数据，会被误报成越权；
   - 至少一个 probe；
   - 步骤 id 不重复。
 
@@ -347,13 +347,13 @@ uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8765/mcp 
 
 两种报告由**同一个内存对象**生成，内容不会对不上。
 
-### 7.6 `cli.py`：`_authz()`（第 82–136 行）
+### 7.6 `cli.py`：`_authz()`（第 81–134 行）
 1. 读场景（有 `--env-file` 就先读入，见第 10 节），校验失败就退出码 2。
-2. 有 `--url` 就替换服务地址（第 99 行）。
-3. 检查输出路径（第 100–115 行），**在发任何请求之前**：`--output` 不能以 `.md` 结尾，否则 Markdown 会盖掉 JSON；JSON 和 Markdown 都不能是场景文件本身。不满足就退出码 2。
+2. 有 `--url` 就替换服务地址（第 97 行）。
+3. 检查输出路径（第 98–113 行），**在发任何请求之前**：`--output` 不能以 `.md` 结尾，否则 Markdown 会盖掉 JSON；JSON 和 Markdown 都不能是场景文件本身。不满足就退出码 2。
 4. 跑场景，把 JSON 写到 `--output`，Markdown 写到同名的 `.md`。
 5. 打印 `verdict=...` 和每个 probe 的一行结论。
-6. 退出码：`NO_VIOLATION` 为 0，其余为 1（第 136 行）。
+6. 退出码：`NO_VIOLATION` 为 0，其余为 1（第 134 行）。
 
 ### 7.7 `tests/test_authz.py`：测试
 - **真实靶场（本机回环端口，不需要外网）：**
@@ -483,9 +483,9 @@ owner 对照照样拿到了自己的数据，四条证据都在，说明这个 p
 在 Memos 上验证过一次：把 B 的 token 故意换成无效值再跑，4 个 probe 全部变成 `INCONCLUSIVE`，退出码 1（`artifacts/authz/memos/memos_broken_b_token.*`）。没有这个对照的话，那 3 个 DENY probe 都会被误判为"安全"。
 
 ### 10.2 `${ENV}` 和 `--env-file`：凭证不写进场景文件
-真实目标的 token 不能出现在要提交的场景文件里。现在请求头的值里可以写 `${NAME}`（`_expand_env()`，`scenario.py` 第 102 行），比如 `"Authorization": "Bearer ${MEMOS_TOKEN_A}"`，解析场景时从环境变量里取值。
+真实目标的 token 不能出现在要提交的场景文件里。现在请求头的值里可以写 `${NAME}`（`_expand_env()`，`scenario.py` 第 104 行），比如 `"Authorization": "Bearer ${MEMOS_TOKEN_A}"`，解析场景时**只从 `--env-file` 里取值，不读进程环境变量**。原因：场景文件可能是别人写的，如果它能引用进程环境变量，就可以在请求头里写 `${GITHUB_TOKEN}`，再把 `server.url` 指向自己的服务器，跑一次就把本机的密钥发出去了。这一条有守卫测试（进程环境里设了同名变量也不会被取用，CLI 在发任何请求之前就以退出码 2 拒绝）。
 
-- `--env-file` 读入 `KEY=VALUE` 文件（`load_env_file()`，第 300 行起），叠加在进程环境变量之上。空行和 `#` 注释会被忽略。
+- `--env-file` 读入 `KEY=VALUE` 文件（`load_env_file()`，第 303 行起），这是 `${NAME}` 唯一的取值来源。只对信得过的 `server.url` 用带凭证的 env 文件。空行和 `#` 注释会被忽略。
 - 变量没设置或者是空值，属于校验错误，退出码 2。格式不对的行，报错里只写行号，不回显那一行的内容，因为那一行可能就是凭证。
 - 展开后的值和直接写在场景文件里的值一样，会参与 7.4 节的脱敏和 7.3 节的同凭证检查。
 - Memos 的 token 放在 `.secrets/memos.env` 里，这个目录已加进 `.gitignore`。
