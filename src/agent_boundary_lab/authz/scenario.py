@@ -162,6 +162,21 @@ def _probe(value: object, path: str, known: set[str]) -> Probe:
     )
 
 
+_CREDENTIAL_HEADERS = {"authorization", "proxy-authorization", "cookie"}
+
+
+def _shared_credentials(owner: Identity, attacker: Identity) -> str | None:
+    """Describe credentials both identities send, if any."""
+    a = {key.lower(): value for key, value in owner.headers.items()}
+    b = {key.lower(): value for key, value in attacker.headers.items()}
+    if a == b:
+        return "headers"
+    for name in sorted(_CREDENTIAL_HEADERS & a.keys() & b.keys()):
+        if a[name] == b[name]:
+            return f"{name} header"
+    return None
+
+
 def parse_scenario(data: object) -> Scenario:
     """Validate a decoded JSON document and return a Scenario."""
     root = _mapping(data, "$")
@@ -190,6 +205,11 @@ def parse_scenario(data: object) -> Scenario:
             _fail(f"$.{key}", f"no identity named {name!r}")
     if owner_name == attacker_name:
         _fail("$.attacker", "owner and attacker must be different identities")
+    shared = _shared_credentials(by_name[owner_name], by_name[attacker_name])
+    if shared:
+        # Two labels for one server-side identity: a legitimate read by the
+        # owner would be reported as a cross-identity violation.
+        _fail("$.identities", f"owner and attacker send the same {shared}")
 
     known = {RUN_MARKER_VAR}
     setup = tuple(

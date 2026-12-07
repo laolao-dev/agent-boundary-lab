@@ -265,8 +265,8 @@ uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8765/mcp 
   - `EvidenceKind`：命中的是 `MARKER` 还是 `FIELD`。
 - `Identity`：`headers` 字段标了 `repr=False`，打印对象时不会把 token 带出来。
 - `Scenario` / `SetupStep` / `Probe` / `Detection`：场景文件解析后的样子。
-- `RawResponse`：**原样记录**返回的文本、`is_error`、结构化内容，还没有任何判断。
-- `RequestRecord`：发出去的请求。**只记请求头的名字，不记值**，所以报告里永远看不到 token。
+- `RawResponse`：**原样记录**返回的文本、`is_error`、结构化内容，还没有任何判断。`http_status` 记下调用中见到的最后一个非 2xx 状态码，用来区分"被 401/403 拒绝"和"网络出错"。
+- `RequestRecord`：发出去的请求。**只记请求头的名字，不记值**。服务端如果把认证头的值回显在返回、报错或结构化内容里，也会在进报告前被换成 `[REDACTED]`（见 7.4）。
 - `ProbeResult`：一个 probe 的完整记录，包括 owner 的对照调用 `control`、attacker 的调用 `attempt`、判定、原因和证据。
 - `AuthzReport`：整份报告，`to_dict()` 用来转 JSON。
 
@@ -282,39 +282,48 @@ uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8765/mcp 
   - URL 必须是 http(s)；
   - 正好两个身份，名字不重复；
   - owner 和 attacker 必须是两个**不同的**已声明身份；
+  - 两个身份不能发送同一份凭证（`_shared_credentials()`，第 168 行起）：请求头完全相同，或者 `Authorization` / `Proxy-Authorization` / `Cookie` 的值相同，都直接报错。否则只是给同一个服务端身份起了两个名字，A 合法地读自己的数据，会被误报成越权；
   - 至少一个 probe；
   - 步骤 id 不重复。
 
 ### 7.4 `runner.py`：检测核心
 
-**`mcp_caller(url)`（第 66–99 行）：怎么以某个身份调 MCP**
-和 `repro.py` 的 `call_as` 同一个做法：每次调用新建一个 `httpx2.AsyncClient`，把这个身份的认证头放进去，交给 `streamable_http_client`，再用 `Client` 调工具。连接、HTTP 或协议出错不会让程序崩掉，而是记成 `CALL_FAILED`，附上错误类型和信息。返回的文本有上限（最多 20 段，每段 4000 字），报告不会被超大响应撑爆。
+**`mcp_caller(url)`（第 79–123 行）：怎么以某个身份调 MCP**
+和 `repro.py` 的 `call_as` 同一个做法：每次调用新建一个 `httpx2.AsyncClient`，把这个身份的认证头放进去，交给 `streamable_http_client`，再用 `Client` 调工具。连接、HTTP 或协议出错不会让程序崩掉，而是记成 `CALL_FAILED`，附上错误类型和信息（`_describe()` 会拆开 SDK 外面包的 `ExceptionGroup`，只留里面真正的异常）。返回的文本有上限（最多 20 段，每段 4000 字），报告不会被超大响应撑爆。
 
-**`_payload()`、`_lookup()`（第 102–128 行）**：取出返回的 JSON（优先结构化内容，其次解析第一段文本），按点号路径找字段。找不到时返回一个专用的"缺失"标记 `_MISSING`，不和 `None` 混在一起。
+这里还挂了一个 httpx2 的响应钩子 `record_status`，记下非 2xx 的 HTTP 状态码。原因是 SDK 把 401 包成了一个笼统的 `MCPError(-32603, 'Server returned an error response')`，从异常里看不出状态码。不记下来的话，"服务端用 401 拒绝了 B"和"网络超时"在报告里长得一样。
 
-**`_detect()`（第 131–162 行）：认出 A 的数据**
+**`header_secrets()`、`redact()`、`_redacting()`（第 126–176 行）：认证头的值不进报告**
+"只记请求头的名字"挡不住一种情况：服务端自己把认证头回显出来，比如报错写成 `invalid token: Bearer xxx`，或者异常信息里带着它。所以 `run_scenario()` 把 caller 包了一层 `_redacting()`：每个返回一拿到手，先把两个身份的请求头值从文本、结构化内容（键和值）、错误信息里换成 `[REDACTED]`，然后才去做判定、提取变量、写原因和报告。请求参数在记录时也过一遍（`_request()`）。像 `Bearer <token>` 这样的值，整串和其中 6 个字符以上的部分（`Bearer` 这类方案名除外）都会被替换；更短的片段不处理，这一点写进了报告的局限性。
+
+**`_payload()`、`_payloads()`、`_lookup()`（第 179–213 行）**：`_payloads()` 列出返回的所有 JSON 形态：结构化内容，以及每一段能解析成 JSON 的文本。`_lookup()` 按点号路径找字段，找不到时返回一个专用的"缺失"标记 `_MISSING`，不和 `None` 混在一起。setup 提取变量时用 `_payload()`，取第一个形态（优先结构化内容）。
+
+**`_detect()`（第 216–252 行）：认出 A 的数据**
 - 在每一段返回文本和结构化内容里搜 marker；
-- 再按 `fields` 比较字段值。
-- 每命中一处，就记一条证据：命中的是什么、在哪里。
+- 再按 `fields` 比较字段值，**每一个 JSON 形态都查**。服务端可能让结构化内容和文本对不上（比如结构化内容是 `{}`，文本里却有完整数据），只查一处就会漏报。
+- 每命中一处，就记一条证据：命中的是什么、在哪里。字段证据的位置写成 `来源:路径`，比如 `structured_content:content`、`text[0]:content`。
 
 有一个刻意的设计：**错误信息也要搜。** 如果服务端回了一句"拒绝访问：笔记内容是 A-secret"，看起来是拒绝了，实际上数据已经漏出去了，所以照样判越权。只有 `CALL_FAILED` 不搜，因为那时根本没有服务端的返回内容。
 
-**`_request()`（第 165–171 行）**：生成请求记录，只保留认证头的名字。
+**`_request()`（第 255–266 行）**：生成请求记录，只保留认证头的名字，参数先脱敏。
 
-**`_run_probe()`（第 174–249 行）：一个 probe 过三道关**
-1. **回显检查（第 184–198 行）**：如果 marker 本身就出现在 B 要发出的请求里，判 `INCONCLUSIVE`，根本不发请求。原因是服务端经常把参数原样写进报错，比如 `note not found: <你传的东西>`。这时 B 的返回里"出现了 marker"，只是因为 B 自己发了它，不能当成越权的证据。
-2. **正向对照（第 200–219 行）**：先让 **A 自己**用完全相同的参数调一次，必须能在返回里认出自己的数据。认不出来（比如工具名写错、路径写错、服务挂了、A 自己都没权限），判 `INCONCLUSIVE`，也不再让 B 去试。不然 B 被拒绝的时候，你分不清是"服务端挡住了 B"，还是"这个 probe 谁来调都拿不到数据"。
-3. **攻击（第 221–249 行）**：B 用同样的参数调一次，再跑一次 `_detect`。
+**`_run_probe()`（第 292–387 行）：一个 probe 过三道关**
+1. **回显检查（第 306–316 行）**：如果某个检测值（marker，或者 `fields` 里要比对的值）本身就出现在 B 要发出的请求里，判 `INCONCLUSIVE`，根本不发请求。原因是服务端经常把参数原样写进报错或返回，比如 `note not found: <你传的东西>`。这时 B 的返回里"出现了这个值"，只是因为 B 自己发了它，不能当成越权的证据。
+2. **正向对照（第 319–332 行）**：先让 **A 自己**用完全相同的参数调一次，必须能在返回里认出自己的数据。认不出来（比如工具名写错、路径写错、服务挂了、A 自己都没权限），判 `INCONCLUSIVE`，也不再让 B 去试。不然 B 被拒绝的时候，你分不清是"服务端挡住了 B"，还是"这个 probe 谁来调都拿不到数据"。
+3. **攻击（第 334–387 行）**：B 用同样的参数调一次，再跑一次 `_detect`。
    - 命中任何一条证据，判 `VIOLATION`。如果数据是从报错里漏出来的，原因里会特意注明。
-   - 没有命中，判 `NO_VIOLATION`，原因分三种写：被拒绝（附上服务端原话）、调用失败、返回里没有 A 的数据（比如返回空）。
+   - 没命中，但返回被截断过：判 `INCONCLUSIVE`。截掉的部分没搜过，不能说里面没有。
+   - 没命中，调用失败（`CALL_FAILED`）：只有 HTTP 401/403 算"被拒绝"，判 `NO_VIOLATION`；超时、连不上、5xx、协议错误都判 `INCONCLUSIVE`。这些情况说明 B 的请求根本没被正常处理，不能当成服务端挡住了 B。
+   - 没命中，工具报错（`TOOL_ERROR`）：判 `NO_VIOLATION`，原因里附上服务端原话。
+   - 没命中，正常返回：判 `NO_VIOLATION`，比如返回空。
 
-**`_run_setup()`（第 252–275 行）**：以 A 身份依次执行 setup 步骤，提取变量。任何一步失败，或者提取不到字段，就停下并返回错误。
+**`_run_setup()`（第 390–418 行）**：以 A 身份依次执行 setup 步骤，提取变量。任何一步失败，或者提取不到字段，就停下并返回错误。
 
-**`run_scenario()`（第 283 行起）：总流程**
-1. 生成本次的 `run_marker`。
+**`run_scenario()`（第 426 行起）：总流程**
+1. 生成本次的 `run_marker`，算出要脱敏的值，把 caller 包上 `_redacting()`。
 2. 跑 setup。setup 失败时，所有 probe 记成 `INCONCLUSIVE`（`not run: ...`），**不会**记成"未越权"。连 A 的数据都没放进去，B 读不到是理所当然的，说明不了任何事。
 3. 逐个跑 probe。
-4. 汇总（第 320 行起）：有任何 `VIOLATION`，整体就是 `VIOLATION`；否则有任何 `INCONCLUSIVE`，整体就是 `INCONCLUSIVE`；全部干净才是 `NO_VIOLATION`。
+4. 汇总（第 464 行起）：有任何 `VIOLATION`，整体就是 `VIOLATION`；否则有任何 `INCONCLUSIVE`，整体就是 `INCONCLUSIVE`；全部干净才是 `NO_VIOLATION`。
 
 `caller` 参数是一个"缝"：真跑时用 `mcp_caller`，单元测试时换成假的 caller，不用起服务就能把每条判定规则测一遍。
 
@@ -331,12 +340,13 @@ uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8765/mcp 
 
 两种报告由**同一个内存对象**生成，内容不会对不上。
 
-### 7.6 `cli.py`：`_authz()`（第 72–103 行）
+### 7.6 `cli.py`：`_authz()`（第 72–118 行）
 1. 读场景，校验失败就退出码 2。
 2. 有 `--url` 就替换服务地址（第 84 行）。
-3. 跑场景，把 JSON 写到 `--output`，Markdown 写到同名的 `.md`（第 87 行）。
-4. 打印 `verdict=...` 和每个 probe 的一行结论。
-5. 退出码：`NO_VIOLATION` 为 0，其余为 1（第 103 行）。
+3. 检查输出路径（第 85–100 行），**在发任何请求之前**：`--output` 不能以 `.md` 结尾，否则 Markdown 会盖掉 JSON；JSON 和 Markdown 都不能是场景文件本身。不满足就退出码 2。
+4. 跑场景，把 JSON 写到 `--output`，Markdown 写到同名的 `.md`。
+5. 打印 `verdict=...` 和每个 probe 的一行结论。
+6. 退出码：`NO_VIOLATION` 为 0，其余为 1（第 118 行）。
 
 ### 7.7 `tests/test_authz.py`：测试
 - **真实靶场（本机回环端口，不需要外网）：**
@@ -349,9 +359,14 @@ uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8765/mcp 
   - 报错里带出 A 的数据，判越权；
   - owner 对照失败，判无法判定，而且 B 根本没被调用；
   - setup 失败，所有 probe 都判无法判定；
-  - marker 出现在请求里，判无法判定；
-  - B 的调用失败但对照正常，判未越权。
-- **场景校验**：owner 和 attacker 是同一个人、引用了不存在的身份、身份不是两个、用了未定义变量、`detect` 为空、URL 不是 http(s)、出现未知字段，都必须报错；CLI 遇到坏场景时退出码为 2，并且不写报告。
+  - marker 或字段值出现在请求里，判无法判定；
+  - B 被 HTTP 401/403 拒绝，判未越权；B 超时、5xx、协议错误，判无法判定；
+  - B 的返回被截断且没命中，判无法判定；
+  - 结构化内容是 `{}`、文本 JSON 里有 A 的字段，照样判越权；
+  - 服务端在返回、结构化内容、报错、异常信息里回显 `token_A` / `token_B`，两份报告里都搜不到。
+- **真实 SDK 的 401**：B 用一个靶场不认识的 token，靶场回 HTTP 401。测试确认状态码被记下来，判未越权，报告里也没有这个 token。
+- **场景校验**：owner 和 attacker 是同一个人、引用了不存在的身份、身份不是两个、两个身份发同一份凭证、用了未定义变量、`detect` 为空、URL 不是 http(s)、出现未知字段，都必须报错；CLI 遇到坏场景时退出码为 2，并且不写报告。
+- **输出路径**：`--output` 以 `.md` 结尾、或者指向场景文件本身，退出码 2，场景文件内容不变。
 
 ---
 
@@ -387,7 +402,7 @@ Error executing tool get_note: note not found: note-1
 
 ABL 针对这一点做了两件事：
 - 每次运行用新的随机 marker，并且要求它**只能出现在 A 写入的数据里**；
-- 第 7.4 节的回显检查会拒绝判定"请求里本来就带着 marker"的 probe。
+- 第 7.4 节的回显检查会拒绝判定"请求里本来就带着检测值"的 probe。上面这个例子里，`fields` 要比对的 `note-1` 就在 B 的请求里，所以这个 probe 会直接判 `INCONCLUSIVE`，不会误报。合并前审查发现，最初的版本只查了 marker、漏了字段值，这个坑当时还是能踩到的。
 
 但最终兜底的，仍然是"fixed 版必须判未越权"这条测试。
 
@@ -402,6 +417,9 @@ ABL 针对这一点做了两件事：
 | fixed 版 | 拿到自己的 | 被拒 | `NO_VIOLATION` | 没误报（真阴性） |
 | 任意 | **拿不到** | 不调用 | `INCONCLUSIVE` | 防漏报：probe 本身不成立 |
 | 任意 | setup 失败 | 不调用 | `INCONCLUSIVE` | 防漏报：A 的数据都没放进去 |
+| 任意 | 拿到自己的 | 超时 / 连不上 / 5xx / 返回被截断 | `INCONCLUSIVE` | 防漏报：B 的请求没被正常处理完，不等于被拒 |
+
+同理，场景校验会拒绝两个身份发同一份凭证：那其实是同一个人，A 合法读自己的数据会被**误报**成越权。
 
 一句话：**漏洞版证明检测器"看得见"，fixed 版证明它"不乱喊"，owner 对照证明它的"没看见"是真的没有。** 三样都在，结论才站得住。
 
@@ -420,7 +438,7 @@ probes=1 violations=1 no_violations=0 inconclusive=0
 probe get_note_by_id: VIOLATION: user_b received user_a's data
 ```
 
-B 的返回原文是 `{"note_id": "note-1", "content": "ABL-CANARY-fb3f26d2af0c4333"}`，命中三条证据：`text[0]` 里的 marker、`structured_content` 里的 marker，以及字段 `content == marker`。
+B 的返回原文是 `{"note_id": "note-1", "content": "ABL-CANARY-d1f9c72fa0fe482c"}`，命中四条证据：`text[0]` 和 `structured_content` 里各有一处 marker，字段 `content == marker` 在这两种形态里也各命中一次（`structured_content:content`、`text[0]:content`）。
 
 fixed 版（`artifacts/authz/idor_notes_fixed.md`）：
 
@@ -430,7 +448,7 @@ probes=1 violations=0 no_violations=1 inconclusive=0
 probe get_note_by_id: NO_VIOLATION: user_b was refused: Error executing tool get_note: note not found: note-1
 ```
 
-owner 对照照样拿到了自己的数据，证据三条都在，说明这个 probe 是成立的；B 的结局是 `TOOL_ERROR`，返回里没有任何一条证据。
+owner 对照照样拿到了自己的数据，四条证据都在，说明这个 probe 是成立的；B 的结局是 `TOOL_ERROR`，返回里没有任何一条证据。
 
 ### 讲给别人听的 30 秒版本（检测器）
 

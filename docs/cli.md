@@ -46,10 +46,17 @@ read-only `probes` made as the attacker (B). `{{run_marker}}` is a fresh
 per-run value the owner plants; B receiving it (or a declared field value) is a
 `VIOLATION`. Each probe is first called as the owner as a control; if the owner
 cannot see its own data the probe is `INCONCLUSIVE`, never `NO_VIOLATION`.
+The attacker counts as refused only on a tool error or HTTP 401/403; a
+timeout, connection error, other HTTP failure or truncated response is
+`INCONCLUSIVE`. A probe whose request already contains a detection value (a
+marker or field value the server could echo) is `INCONCLUSIVE` without being
+sent. A scenario whose two identities send the same credentials is rejected.
 
 The JSON report (default `artifacts/authz_report.json`) and a Markdown copy
 with the same stem record each request (header names only, never values), the
-raw response, the verdict and the evidence.
+raw response, the verdict and the evidence. Header values a server echoes back
+are replaced with `[REDACTED]` before anything is recorded. `--output` must not
+end in `.md` or point at the scenario file (exit `2`, checked before any call).
 
 | Exit code | Meaning |
 | --- | --- |

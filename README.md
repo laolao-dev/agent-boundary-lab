@@ -120,8 +120,10 @@ compatibility importer. The example and guide show the current format.
 Streamable HTTP MCP server: can identity B read data that identity A just
 created? A plants a fresh per-run marker, an owner control call confirms the
 probe can reach it, then B makes the same call. The JSON and Markdown reports
-record each request (header names only), raw response, verdict
-(`VIOLATION` / `NO_VIOLATION` / `INCONCLUSIVE`) and evidence. It is validated
+record each request (header names only; echoed header values are redacted),
+raw response, verdict (`VIOLATION` / `NO_VIOLATION` / `INCONCLUSIVE`) and
+evidence. A call that fails without an HTTP 401/403 refusal is `INCONCLUSIVE`,
+not a pass. It is validated
 against a deliberately vulnerable local fixture and its `--fixed` negative
 control (`targets/idor_notes_server`); see [CLI](docs/cli.md). A
 `NO_VIOLATION` covers only the declared tools, arguments and identities.

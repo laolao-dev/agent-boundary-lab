@@ -82,9 +82,24 @@ def _authz(scenario_path: Path, output: Path, url: str | None) -> int:
             )
             return 2
         scenario = replace(scenario, server_url=url)
+    markdown = output.with_suffix(".md")
+    # Checked before any call: a report must not overwrite the scenario, and
+    # the JSON and Markdown copies must not overwrite each other.
+    if output.suffix.lower() == ".md":
+        print(
+            "SCENARIO_VALIDATION_ERROR: --output: must not end in .md "
+            "(the Markdown copy is written next to the JSON report)",
+            file=sys.stderr,
+        )
+        return 2
+    if scenario_path.resolve() in {output.resolve(), markdown.resolve()}:
+        print(
+            "SCENARIO_VALIDATION_ERROR: --output: would overwrite the scenario file",
+            file=sys.stderr,
+        )
+        return 2
 
     report = asyncio.run(run_scenario(scenario))
-    markdown = output.with_suffix(".md")
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(report_json(report), encoding="utf-8", newline="\n")
     markdown.write_text(report_markdown(report), encoding="utf-8", newline="\n")

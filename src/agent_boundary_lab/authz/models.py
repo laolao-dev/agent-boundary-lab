@@ -91,11 +91,14 @@ class RawResponse:
     structured_content: Any = None
     error: str | None = None
     truncated: bool = False
+    http_status: int | None = None
+    """Last non-2xx HTTP status seen during the call, if any."""
 
 
 @dataclass(frozen=True)
 class RequestRecord:
-    """What was sent. Header values are never recorded, only their names."""
+    """What was sent. Header values are never recorded, only their names; a
+    header value echoed anywhere else is replaced with ``[REDACTED]``."""
 
     identity: str
     tool: str
