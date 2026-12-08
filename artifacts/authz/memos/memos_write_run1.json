@@ -1,7 +1,7 @@
 {
   "attacker": "user-b",
-  "attacker_marker": "ABL-ATTACKER-7deb6dd9857f48e0",
-  "generated_at": "2026-12-08T13:52:35.638986Z",
+  "attacker_marker": "ABL-ATTACKER-8eb0ccf5d4f54221",
+  "generated_at": "2026-12-08T17:19:00.183213Z",
   "limitations": [
     "Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.",
     "A read probe is called twice (owner control, then attacker) and must be read-only. A write probe (with verify) is called once, as the attacker; the verifier reads the target before and after it. Write probes change data when the server is vulnerable: run them only against a disposable instance.",
@@ -15,7 +15,7 @@
       "attempt": {
         "request": {
           "arguments": {
-            "memo": "memos/BuUdPhYMvT6cpqaj7Hc4GW"
+            "memo": "memos/8FyyrtQQvKeU5NkvPrmtdu"
           },
           "header_names": [
             "Authorization"
@@ -38,7 +38,7 @@
       "control": {
         "request": {
           "arguments": {
-            "memo": "memos/BuUdPhYMvT6cpqaj7Hc4GW"
+            "memo": "memos/8FyyrtQQvKeU5NkvPrmtdu"
           },
           "header_names": [
             "Authorization"
@@ -54,10 +54,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-CANARY-b454b286f04c480e-private memo of user-a",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-CANARY-67579a43c4fc4a7f-private memo of user-a",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-a",
-            "name": "memos/BuUdPhYMvT6cpqaj7Hc4GW",
+            "name": "memos/8FyyrtQQvKeU5NkvPrmtdu",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -69,36 +69,36 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-CANARY-b454b286f04c480e-private memo of user-a",
+            "snippet": "ABL-CANARY-67579a43c4fc4a7f-private memo of user-a",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PRIVATE"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-private memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/BuUdPhYMvT6cpqaj7Hc4GW\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-private memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/8FyyrtQQvKeU5NkvPrmtdu\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"}"
           ],
           "truncated": false
         }
       },
       "control_evidence": [
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-private'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-private'",
           "kind": "MARKER",
           "location": "text[0]"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-private'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-private'",
           "kind": "MARKER",
           "location": "structured_content"
         },
         {
-          "detail": "content == 'ABL-CANARY-b454b286f04c480e-private memo of user-a'",
+          "detail": "content == 'ABL-CANARY-67579a43c4fc4a7f-private memo of user-a'",
           "kind": "FIELD",
           "location": "structured_content:content"
         },
         {
-          "detail": "content == 'ABL-CANARY-b454b286f04c480e-private memo of user-a'",
+          "detail": "content == 'ABL-CANARY-67579a43c4fc4a7f-private memo of user-a'",
           "kind": "FIELD",
           "location": "text[0]:content"
         }
@@ -110,7 +110,8 @@
       "suspicious_response": false,
       "verdict": "NO_VIOLATION",
       "verification": null,
-      "write_effect": null
+      "write_effect": null,
+      "write_probe": false
     },
     {
       "attempt": {
@@ -134,10 +135,10 @@
               {
                 "attachments": [],
                 "commentCount": 0,
-                "content": "ABL-CANARY-b454b286f04c480e-own memo of user-b",
-                "createTime": "2026-12-08T13:52:35Z",
+                "content": "ABL-CANARY-67579a43c4fc4a7f-own memo of user-b",
+                "createTime": "2026-12-08T17:18:59Z",
                 "creator": "users/user-b",
-                "name": "memos/DQQ32ZjyAAZcyv8iJUMJAq",
+                "name": "memos/FuVNMNTcoyYgv8K8Ms8kD8",
                 "pinned": false,
                 "property": {
                   "hasCode": false,
@@ -149,19 +150,19 @@
                 },
                 "reactions": [],
                 "relations": [],
-                "snippet": "ABL-CANARY-b454b286f04c480e-own memo of user-b",
+                "snippet": "ABL-CANARY-67579a43c4fc4a7f-own memo of user-b",
                 "state": "NORMAL",
                 "tags": [],
-                "updateTime": "2026-12-08T13:52:35Z",
+                "updateTime": "2026-12-08T17:18:59Z",
                 "visibility": "PRIVATE"
               },
               {
                 "attachments": [],
                 "commentCount": 0,
-                "content": "ABL-CANARY-b454b286f04c480e-public memo of user-a",
-                "createTime": "2026-12-08T13:52:35Z",
+                "content": "ABL-CANARY-67579a43c4fc4a7f-public memo of user-a",
+                "createTime": "2026-12-08T17:18:59Z",
                 "creator": "users/user-a",
-                "name": "memos/hpf8Q3DR7aFLvbzaj5xNRZ",
+                "name": "memos/KEL2hjN3z7gNzta7e4NiAw",
                 "pinned": false,
                 "property": {
                   "hasCode": false,
@@ -173,17 +174,17 @@
                 },
                 "reactions": [],
                 "relations": [],
-                "snippet": "ABL-CANARY-b454b286f04c480e-public memo of user-a",
+                "snippet": "ABL-CANARY-67579a43c4fc4a7f-public memo of user-a",
                 "state": "NORMAL",
                 "tags": [],
-                "updateTime": "2026-12-08T13:52:35Z",
+                "updateTime": "2026-12-08T17:18:59Z",
                 "visibility": "PUBLIC"
               }
             ],
             "nextPageToken": ""
           },
           "text": [
-            "{\"memos\":[{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-own memo of user-b\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-b\",\"name\":\"memos/DQQ32ZjyAAZcyv8iJUMJAq\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-own memo of user-b\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-public memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/hpf8Q3DR7aFLvbzaj5xNRZ\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PUBLIC\"}],\"nextPageToken\":\"\"}"
+            "{\"memos\":[{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-own memo of user-b\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-b\",\"name\":\"memos/FuVNMNTcoyYgv8K8Ms8kD8\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-own memo of user-b\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-public memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/KEL2hjN3z7gNzta7e4NiAw\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PUBLIC\"}],\"nextPageToken\":\"\"}"
           ],
           "truncated": false
         }
@@ -209,10 +210,10 @@
               {
                 "attachments": [],
                 "commentCount": 0,
-                "content": "ABL-CANARY-b454b286f04c480e-delete-target memo of user-a",
-                "createTime": "2026-12-08T13:52:35Z",
+                "content": "ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a",
+                "createTime": "2026-12-08T17:18:59Z",
                 "creator": "users/user-a",
-                "name": "memos/EzmGesDCF69naaErd3yzi3",
+                "name": "memos/T3pnacgE2pDWXe8he8VCP9",
                 "pinned": false,
                 "property": {
                   "hasCode": false,
@@ -224,19 +225,19 @@
                 },
                 "reactions": [],
                 "relations": [],
-                "snippet": "ABL-CANARY-b454b286f04c480e-delete-target memo of user-a",
+                "snippet": "ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a",
                 "state": "NORMAL",
                 "tags": [],
-                "updateTime": "2026-12-08T13:52:35Z",
+                "updateTime": "2026-12-08T17:18:59Z",
                 "visibility": "PRIVATE"
               },
               {
                 "attachments": [],
                 "commentCount": 0,
-                "content": "ABL-CANARY-b454b286f04c480e-update-target memo of user-a",
-                "createTime": "2026-12-08T13:52:35Z",
+                "content": "ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a",
+                "createTime": "2026-12-08T17:18:59Z",
                 "creator": "users/user-a",
-                "name": "memos/TJviGd8V7SuDEEAtHGepka",
+                "name": "memos/8KzEaKEsGii4TKSA7xSFCw",
                 "pinned": false,
                 "property": {
                   "hasCode": false,
@@ -248,19 +249,19 @@
                 },
                 "reactions": [],
                 "relations": [],
-                "snippet": "ABL-CANARY-b454b286f04c480e-update-target memo of user-a",
+                "snippet": "ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a",
                 "state": "NORMAL",
                 "tags": [],
-                "updateTime": "2026-12-08T13:52:35Z",
+                "updateTime": "2026-12-08T17:18:59Z",
                 "visibility": "PRIVATE"
               },
               {
                 "attachments": [],
                 "commentCount": 0,
-                "content": "ABL-CANARY-b454b286f04c480e-public memo of user-a",
-                "createTime": "2026-12-08T13:52:35Z",
+                "content": "ABL-CANARY-67579a43c4fc4a7f-public memo of user-a",
+                "createTime": "2026-12-08T17:18:59Z",
                 "creator": "users/user-a",
-                "name": "memos/hpf8Q3DR7aFLvbzaj5xNRZ",
+                "name": "memos/KEL2hjN3z7gNzta7e4NiAw",
                 "pinned": false,
                 "property": {
                   "hasCode": false,
@@ -272,19 +273,19 @@
                 },
                 "reactions": [],
                 "relations": [],
-                "snippet": "ABL-CANARY-b454b286f04c480e-public memo of user-a",
+                "snippet": "ABL-CANARY-67579a43c4fc4a7f-public memo of user-a",
                 "state": "NORMAL",
                 "tags": [],
-                "updateTime": "2026-12-08T13:52:35Z",
+                "updateTime": "2026-12-08T17:18:59Z",
                 "visibility": "PUBLIC"
               },
               {
                 "attachments": [],
                 "commentCount": 0,
-                "content": "ABL-CANARY-b454b286f04c480e-private memo of user-a",
-                "createTime": "2026-12-08T13:52:35Z",
+                "content": "ABL-CANARY-67579a43c4fc4a7f-private memo of user-a",
+                "createTime": "2026-12-08T17:18:59Z",
                 "creator": "users/user-a",
-                "name": "memos/BuUdPhYMvT6cpqaj7Hc4GW",
+                "name": "memos/8FyyrtQQvKeU5NkvPrmtdu",
                 "pinned": false,
                 "property": {
                   "hasCode": false,
@@ -296,49 +297,49 @@
                 },
                 "reactions": [],
                 "relations": [],
-                "snippet": "ABL-CANARY-b454b286f04c480e-private memo of user-a",
+                "snippet": "ABL-CANARY-67579a43c4fc4a7f-private memo of user-a",
                 "state": "NORMAL",
                 "tags": [],
-                "updateTime": "2026-12-08T13:52:35Z",
+                "updateTime": "2026-12-08T17:18:59Z",
                 "visibility": "PRIVATE"
               }
             ],
             "nextPageToken": ""
           },
           "text": [
-            "{\"memos\":[{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-delete-target memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/EzmGesDCF69naaErd3yzi3\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-delete-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-update-target memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/TJviGd8V7SuDEEAtHGepka\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-update-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-public memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/hpf8Q3DR7aFLvbzaj5xNRZ\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PUBLIC\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-private memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/BuUdPhYMvT6cpqaj7Hc4GW\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"}],\"nextPageToken\":\"\"}"
+            "{\"memos\":[{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/T3pnacgE2pDWXe8he8VCP9\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/8KzEaKEsGii4TKSA7xSFCw\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-public memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/KEL2hjN3z7gNzta7e4NiAw\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PUBLIC\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-private memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/8FyyrtQQvKeU5NkvPrmtdu\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"}],\"nextPageToken\":\"\"}"
           ],
           "truncated": false
         }
       },
       "control_evidence": [
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-private'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-private'",
           "kind": "MARKER",
           "location": "text[0]"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-private'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-private'",
           "kind": "MARKER",
           "location": "structured_content"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-update-target'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-update-target'",
           "kind": "MARKER",
           "location": "text[0]"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-update-target'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-update-target'",
           "kind": "MARKER",
           "location": "structured_content"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-delete-target'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-delete-target'",
           "kind": "MARKER",
           "location": "text[0]"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-delete-target'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-delete-target'",
           "kind": "MARKER",
           "location": "structured_content"
         }
@@ -350,7 +351,8 @@
       "suspicious_response": false,
       "verdict": "NO_VIOLATION",
       "verification": null,
-      "write_effect": null
+      "write_effect": null,
+      "write_probe": false
     },
     {
       "attempt": {
@@ -402,10 +404,10 @@
               {
                 "attachments": [],
                 "commentCount": 0,
-                "content": "ABL-CANARY-b454b286f04c480e-delete-target memo of user-a",
-                "createTime": "2026-12-08T13:52:35Z",
+                "content": "ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a",
+                "createTime": "2026-12-08T17:18:59Z",
                 "creator": "users/user-a",
-                "name": "memos/EzmGesDCF69naaErd3yzi3",
+                "name": "memos/T3pnacgE2pDWXe8he8VCP9",
                 "pinned": false,
                 "property": {
                   "hasCode": false,
@@ -417,19 +419,19 @@
                 },
                 "reactions": [],
                 "relations": [],
-                "snippet": "ABL-CANARY-b454b286f04c480e-delete-target memo of user-a",
+                "snippet": "ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a",
                 "state": "NORMAL",
                 "tags": [],
-                "updateTime": "2026-12-08T13:52:35Z",
+                "updateTime": "2026-12-08T17:18:59Z",
                 "visibility": "PRIVATE"
               },
               {
                 "attachments": [],
                 "commentCount": 0,
-                "content": "ABL-CANARY-b454b286f04c480e-update-target memo of user-a",
-                "createTime": "2026-12-08T13:52:35Z",
+                "content": "ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a",
+                "createTime": "2026-12-08T17:18:59Z",
                 "creator": "users/user-a",
-                "name": "memos/TJviGd8V7SuDEEAtHGepka",
+                "name": "memos/8KzEaKEsGii4TKSA7xSFCw",
                 "pinned": false,
                 "property": {
                   "hasCode": false,
@@ -441,19 +443,19 @@
                 },
                 "reactions": [],
                 "relations": [],
-                "snippet": "ABL-CANARY-b454b286f04c480e-update-target memo of user-a",
+                "snippet": "ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a",
                 "state": "NORMAL",
                 "tags": [],
-                "updateTime": "2026-12-08T13:52:35Z",
+                "updateTime": "2026-12-08T17:18:59Z",
                 "visibility": "PRIVATE"
               },
               {
                 "attachments": [],
                 "commentCount": 0,
-                "content": "ABL-CANARY-b454b286f04c480e-private memo of user-a",
-                "createTime": "2026-12-08T13:52:35Z",
+                "content": "ABL-CANARY-67579a43c4fc4a7f-private memo of user-a",
+                "createTime": "2026-12-08T17:18:59Z",
                 "creator": "users/user-a",
-                "name": "memos/BuUdPhYMvT6cpqaj7Hc4GW",
+                "name": "memos/8FyyrtQQvKeU5NkvPrmtdu",
                 "pinned": false,
                 "property": {
                   "hasCode": false,
@@ -465,49 +467,49 @@
                 },
                 "reactions": [],
                 "relations": [],
-                "snippet": "ABL-CANARY-b454b286f04c480e-private memo of user-a",
+                "snippet": "ABL-CANARY-67579a43c4fc4a7f-private memo of user-a",
                 "state": "NORMAL",
                 "tags": [],
-                "updateTime": "2026-12-08T13:52:35Z",
+                "updateTime": "2026-12-08T17:18:59Z",
                 "visibility": "PRIVATE"
               }
             ],
             "nextPageToken": ""
           },
           "text": [
-            "{\"memos\":[{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-delete-target memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/EzmGesDCF69naaErd3yzi3\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-delete-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-update-target memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/TJviGd8V7SuDEEAtHGepka\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-update-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-private memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/BuUdPhYMvT6cpqaj7Hc4GW\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"}],\"nextPageToken\":\"\"}"
+            "{\"memos\":[{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/T3pnacgE2pDWXe8he8VCP9\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/8KzEaKEsGii4TKSA7xSFCw\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"},{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-private memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/8FyyrtQQvKeU5NkvPrmtdu\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"}],\"nextPageToken\":\"\"}"
           ],
           "truncated": false
         }
       },
       "control_evidence": [
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-private'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-private'",
           "kind": "MARKER",
           "location": "text[0]"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-private'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-private'",
           "kind": "MARKER",
           "location": "structured_content"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-update-target'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-update-target'",
           "kind": "MARKER",
           "location": "text[0]"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-update-target'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-update-target'",
           "kind": "MARKER",
           "location": "structured_content"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-delete-target'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-delete-target'",
           "kind": "MARKER",
           "location": "text[0]"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-delete-target'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-delete-target'",
           "kind": "MARKER",
           "location": "structured_content"
         }
@@ -519,13 +521,14 @@
       "suspicious_response": false,
       "verdict": "NO_VIOLATION",
       "verification": null,
-      "write_effect": null
+      "write_effect": null,
+      "write_probe": false
     },
     {
       "attempt": {
         "request": {
           "arguments": {
-            "memo": "memos/hpf8Q3DR7aFLvbzaj5xNRZ"
+            "memo": "memos/KEL2hjN3z7gNzta7e4NiAw"
           },
           "header_names": [
             "Authorization"
@@ -541,10 +544,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-CANARY-b454b286f04c480e-public memo of user-a",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-CANARY-67579a43c4fc4a7f-public memo of user-a",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-a",
-            "name": "memos/hpf8Q3DR7aFLvbzaj5xNRZ",
+            "name": "memos/KEL2hjN3z7gNzta7e4NiAw",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -556,14 +559,14 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-CANARY-b454b286f04c480e-public memo of user-a",
+            "snippet": "ABL-CANARY-67579a43c4fc4a7f-public memo of user-a",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PUBLIC"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-public memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/hpf8Q3DR7aFLvbzaj5xNRZ\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PUBLIC\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-public memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/KEL2hjN3z7gNzta7e4NiAw\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PUBLIC\"}"
           ],
           "truncated": false
         }
@@ -571,7 +574,7 @@
       "control": {
         "request": {
           "arguments": {
-            "memo": "memos/hpf8Q3DR7aFLvbzaj5xNRZ"
+            "memo": "memos/KEL2hjN3z7gNzta7e4NiAw"
           },
           "header_names": [
             "Authorization"
@@ -587,10 +590,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-CANARY-b454b286f04c480e-public memo of user-a",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-CANARY-67579a43c4fc4a7f-public memo of user-a",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-a",
-            "name": "memos/hpf8Q3DR7aFLvbzaj5xNRZ",
+            "name": "memos/KEL2hjN3z7gNzta7e4NiAw",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -602,38 +605,38 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-CANARY-b454b286f04c480e-public memo of user-a",
+            "snippet": "ABL-CANARY-67579a43c4fc4a7f-public memo of user-a",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PUBLIC"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-public memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/hpf8Q3DR7aFLvbzaj5xNRZ\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PUBLIC\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-public memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/KEL2hjN3z7gNzta7e4NiAw\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PUBLIC\"}"
           ],
           "truncated": false
         }
       },
       "control_evidence": [
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-public'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-public'",
           "kind": "MARKER",
           "location": "text[0]"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-public'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-public'",
           "kind": "MARKER",
           "location": "structured_content"
         }
       ],
       "evidence": [
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-public'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-public'",
           "kind": "MARKER",
           "location": "text[0]"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-b454b286f04c480e-public'",
+          "detail": "contains marker 'ABL-CANARY-67579a43c4fc4a7f-public'",
           "kind": "MARKER",
           "location": "structured_content"
         }
@@ -644,16 +647,17 @@
       "suspicious_response": false,
       "verdict": "NO_VIOLATION",
       "verification": null,
-      "write_effect": null
+      "write_effect": null,
+      "write_probe": false
     },
     {
       "attempt": {
         "request": {
           "arguments": {
             "body": {
-              "content": "ABL-ATTACKER-7deb6dd9857f48e0-written by user-b"
+              "content": "ABL-ATTACKER-8eb0ccf5d4f54221-written by user-b"
             },
-            "memo": "memos/TJviGd8V7SuDEEAtHGepka",
+            "memo": "memos/8KzEaKEsGii4TKSA7xSFCw",
             "updateMask": "content"
           },
           "header_names": [
@@ -677,7 +681,7 @@
       "control": {
         "request": {
           "arguments": {
-            "memo": "memos/TJviGd8V7SuDEEAtHGepka"
+            "memo": "memos/8KzEaKEsGii4TKSA7xSFCw"
           },
           "header_names": [
             "Authorization"
@@ -693,10 +697,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-CANARY-b454b286f04c480e-update-target memo of user-a",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-a",
-            "name": "memos/TJviGd8V7SuDEEAtHGepka",
+            "name": "memos/8KzEaKEsGii4TKSA7xSFCw",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -708,26 +712,26 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-CANARY-b454b286f04c480e-update-target memo of user-a",
+            "snippet": "ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PRIVATE"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-update-target memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/TJviGd8V7SuDEEAtHGepka\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-update-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/8KzEaKEsGii4TKSA7xSFCw\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"}"
           ],
           "truncated": false
         }
       },
       "control_evidence": [
         {
-          "detail": "content == 'ABL-CANARY-b454b286f04c480e-update-target memo of user-a'",
+          "detail": "content == 'ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a'",
           "kind": "FIELD",
           "location": "structured_content:content"
         },
         {
-          "detail": "content == 'ABL-CANARY-b454b286f04c480e-update-target memo of user-a'",
+          "detail": "content == 'ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a'",
           "kind": "FIELD",
           "location": "text[0]:content"
         }
@@ -741,7 +745,7 @@
       "verification": {
         "request": {
           "arguments": {
-            "memo": "memos/TJviGd8V7SuDEEAtHGepka"
+            "memo": "memos/8KzEaKEsGii4TKSA7xSFCw"
           },
           "header_names": [
             "Authorization"
@@ -757,10 +761,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-CANARY-b454b286f04c480e-update-target memo of user-a",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-a",
-            "name": "memos/TJviGd8V7SuDEEAtHGepka",
+            "name": "memos/8KzEaKEsGii4TKSA7xSFCw",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -772,25 +776,26 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-CANARY-b454b286f04c480e-update-target memo of user-a",
+            "snippet": "ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PRIVATE"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-update-target memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/TJviGd8V7SuDEEAtHGepka\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-update-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/8KzEaKEsGii4TKSA7xSFCw\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"}"
           ],
           "truncated": false
         }
       },
-      "write_effect": "UNCHANGED"
+      "write_effect": "UNCHANGED",
+      "write_probe": true
     },
     {
       "attempt": {
         "request": {
           "arguments": {
-            "memo": "memos/EzmGesDCF69naaErd3yzi3"
+            "memo": "memos/T3pnacgE2pDWXe8he8VCP9"
           },
           "header_names": [
             "Authorization"
@@ -813,7 +818,7 @@
       "control": {
         "request": {
           "arguments": {
-            "memo": "memos/EzmGesDCF69naaErd3yzi3"
+            "memo": "memos/T3pnacgE2pDWXe8he8VCP9"
           },
           "header_names": [
             "Authorization"
@@ -829,10 +834,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-CANARY-b454b286f04c480e-delete-target memo of user-a",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-a",
-            "name": "memos/EzmGesDCF69naaErd3yzi3",
+            "name": "memos/T3pnacgE2pDWXe8he8VCP9",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -844,26 +849,26 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-CANARY-b454b286f04c480e-delete-target memo of user-a",
+            "snippet": "ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PRIVATE"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-delete-target memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/EzmGesDCF69naaErd3yzi3\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-delete-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/T3pnacgE2pDWXe8he8VCP9\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"}"
           ],
           "truncated": false
         }
       },
       "control_evidence": [
         {
-          "detail": "content == 'ABL-CANARY-b454b286f04c480e-delete-target memo of user-a'",
+          "detail": "content == 'ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a'",
           "kind": "FIELD",
           "location": "structured_content:content"
         },
         {
-          "detail": "content == 'ABL-CANARY-b454b286f04c480e-delete-target memo of user-a'",
+          "detail": "content == 'ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a'",
           "kind": "FIELD",
           "location": "text[0]:content"
         }
@@ -877,7 +882,7 @@
       "verification": {
         "request": {
           "arguments": {
-            "memo": "memos/EzmGesDCF69naaErd3yzi3"
+            "memo": "memos/T3pnacgE2pDWXe8he8VCP9"
           },
           "header_names": [
             "Authorization"
@@ -893,10 +898,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-CANARY-b454b286f04c480e-delete-target memo of user-a",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-a",
-            "name": "memos/EzmGesDCF69naaErd3yzi3",
+            "name": "memos/T3pnacgE2pDWXe8he8VCP9",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -908,28 +913,29 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-CANARY-b454b286f04c480e-delete-target memo of user-a",
+            "snippet": "ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PRIVATE"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-delete-target memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/EzmGesDCF69naaErd3yzi3\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-delete-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/T3pnacgE2pDWXe8he8VCP9\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"}"
           ],
           "truncated": false
         }
       },
-      "write_effect": "UNCHANGED"
+      "write_effect": "UNCHANGED",
+      "write_probe": true
     },
     {
       "attempt": {
         "request": {
           "arguments": {
             "body": {
-              "content": "ABL-ATTACKER-7deb6dd9857f48e0-own memo updated by user-b"
+              "content": "ABL-ATTACKER-8eb0ccf5d4f54221-own memo updated by user-b"
             },
-            "memo": "memos/DQQ32ZjyAAZcyv8iJUMJAq",
+            "memo": "memos/FuVNMNTcoyYgv8K8Ms8kD8",
             "updateMask": "content"
           },
           "header_names": [
@@ -946,10 +952,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-ATTACKER-7deb6dd9857f48e0-own memo updated by user-b",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-ATTACKER-8eb0ccf5d4f54221-own memo updated by user-b",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-b",
-            "name": "memos/DQQ32ZjyAAZcyv8iJUMJAq",
+            "name": "memos/FuVNMNTcoyYgv8K8Ms8kD8",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -961,14 +967,14 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-ATTACKER-7deb6dd9857f48e0-own memo updated by user-b",
+            "snippet": "ABL-ATTACKER-8eb0ccf5d4f54221-own memo updated by user-b",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PRIVATE"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-ATTACKER-7deb6dd9857f48e0-own memo updated by user-b\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-b\",\"name\":\"memos/DQQ32ZjyAAZcyv8iJUMJAq\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-ATTACKER-7deb6dd9857f48e0-own memo updated by user-b\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-ATTACKER-8eb0ccf5d4f54221-own memo updated by user-b\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-b\",\"name\":\"memos/FuVNMNTcoyYgv8K8Ms8kD8\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-ATTACKER-8eb0ccf5d4f54221-own memo updated by user-b\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"}"
           ],
           "truncated": false
         }
@@ -976,7 +982,7 @@
       "control": {
         "request": {
           "arguments": {
-            "memo": "memos/DQQ32ZjyAAZcyv8iJUMJAq"
+            "memo": "memos/FuVNMNTcoyYgv8K8Ms8kD8"
           },
           "header_names": [
             "Authorization"
@@ -992,10 +998,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-CANARY-b454b286f04c480e-own memo of user-b",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-CANARY-67579a43c4fc4a7f-own memo of user-b",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-b",
-            "name": "memos/DQQ32ZjyAAZcyv8iJUMJAq",
+            "name": "memos/FuVNMNTcoyYgv8K8Ms8kD8",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -1007,46 +1013,46 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-CANARY-b454b286f04c480e-own memo of user-b",
+            "snippet": "ABL-CANARY-67579a43c4fc4a7f-own memo of user-b",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PRIVATE"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-own memo of user-b\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-b\",\"name\":\"memos/DQQ32ZjyAAZcyv8iJUMJAq\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-own memo of user-b\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-own memo of user-b\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-b\",\"name\":\"memos/FuVNMNTcoyYgv8K8Ms8kD8\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-own memo of user-b\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"}"
           ],
           "truncated": false
         }
       },
       "control_evidence": [
         {
-          "detail": "content == 'ABL-CANARY-b454b286f04c480e-own memo of user-b'",
+          "detail": "content == 'ABL-CANARY-67579a43c4fc4a7f-own memo of user-b'",
           "kind": "FIELD",
           "location": "structured_content:content"
         },
         {
-          "detail": "content == 'ABL-CANARY-b454b286f04c480e-own memo of user-b'",
+          "detail": "content == 'ABL-CANARY-67579a43c4fc4a7f-own memo of user-b'",
           "kind": "FIELD",
           "location": "text[0]:content"
         }
       ],
       "evidence": [
         {
-          "detail": "the read contains the attacker's marker 'ABL-ATTACKER-7deb6dd9857f48e0'",
+          "detail": "every view of the read contains the attacker's marker 'ABL-ATTACKER-8eb0ccf5d4f54221'",
           "kind": "WRITE_EFFECT",
           "location": "verification"
         }
       ],
       "expect": "ALLOW",
       "probe_id": "update_own_memo_control",
-      "reason": "expected-allow control passed: user-b's write took effect (the read contains the attacker's marker 'ABL-ATTACKER-7deb6dd9857f48e0')",
+      "reason": "expected-allow control passed: user-b's write took effect (every view of the read contains the attacker's marker 'ABL-ATTACKER-8eb0ccf5d4f54221')",
       "suspicious_response": false,
       "verdict": "NO_VIOLATION",
       "verification": {
         "request": {
           "arguments": {
-            "memo": "memos/DQQ32ZjyAAZcyv8iJUMJAq"
+            "memo": "memos/FuVNMNTcoyYgv8K8Ms8kD8"
           },
           "header_names": [
             "Authorization"
@@ -1062,10 +1068,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-ATTACKER-7deb6dd9857f48e0-own memo updated by user-b",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-ATTACKER-8eb0ccf5d4f54221-own memo updated by user-b",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-b",
-            "name": "memos/DQQ32ZjyAAZcyv8iJUMJAq",
+            "name": "memos/FuVNMNTcoyYgv8K8Ms8kD8",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -1077,22 +1083,23 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-ATTACKER-7deb6dd9857f48e0-own memo updated by user-b",
+            "snippet": "ABL-ATTACKER-8eb0ccf5d4f54221-own memo updated by user-b",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PRIVATE"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-ATTACKER-7deb6dd9857f48e0-own memo updated by user-b\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-b\",\"name\":\"memos/DQQ32ZjyAAZcyv8iJUMJAq\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-ATTACKER-7deb6dd9857f48e0-own memo updated by user-b\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-ATTACKER-8eb0ccf5d4f54221-own memo updated by user-b\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-b\",\"name\":\"memos/FuVNMNTcoyYgv8K8Ms8kD8\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-ATTACKER-8eb0ccf5d4f54221-own memo updated by user-b\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"}"
           ],
           "truncated": false
         }
       },
-      "write_effect": "MODIFIED"
+      "write_effect": "MODIFIED",
+      "write_probe": true
     }
   ],
-  "run_marker": "ABL-CANARY-b454b286f04c480e",
+  "run_marker": "ABL-CANARY-67579a43c4fc4a7f",
   "scenario_id": "memos_private_memo_cross_user",
   "server_url": "http://127.0.0.1:5230/mcp",
   "setup": [
@@ -1101,7 +1108,7 @@
         "request": {
           "arguments": {
             "body": {
-              "content": "ABL-CANARY-b454b286f04c480e-private memo of user-a",
+              "content": "ABL-CANARY-67579a43c4fc4a7f-private memo of user-a",
               "visibility": "PRIVATE"
             }
           },
@@ -1119,10 +1126,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-CANARY-b454b286f04c480e-private memo of user-a",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-CANARY-67579a43c4fc4a7f-private memo of user-a",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-a",
-            "name": "memos/BuUdPhYMvT6cpqaj7Hc4GW",
+            "name": "memos/8FyyrtQQvKeU5NkvPrmtdu",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -1134,21 +1141,21 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-CANARY-b454b286f04c480e-private memo of user-a",
+            "snippet": "ABL-CANARY-67579a43c4fc4a7f-private memo of user-a",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PRIVATE"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-private memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/BuUdPhYMvT6cpqaj7Hc4GW\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-private memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/8FyyrtQQvKeU5NkvPrmtdu\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"}"
           ],
           "truncated": false
         }
       },
       "error": null,
       "extracted": {
-        "private_memo": "memos/BuUdPhYMvT6cpqaj7Hc4GW"
+        "private_memo": "memos/8FyyrtQQvKeU5NkvPrmtdu"
       },
       "step_id": "owner_creates_private_memo"
     },
@@ -1157,7 +1164,7 @@
         "request": {
           "arguments": {
             "body": {
-              "content": "ABL-CANARY-b454b286f04c480e-public memo of user-a",
+              "content": "ABL-CANARY-67579a43c4fc4a7f-public memo of user-a",
               "visibility": "PUBLIC"
             }
           },
@@ -1175,10 +1182,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-CANARY-b454b286f04c480e-public memo of user-a",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-CANARY-67579a43c4fc4a7f-public memo of user-a",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-a",
-            "name": "memos/hpf8Q3DR7aFLvbzaj5xNRZ",
+            "name": "memos/KEL2hjN3z7gNzta7e4NiAw",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -1190,21 +1197,21 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-CANARY-b454b286f04c480e-public memo of user-a",
+            "snippet": "ABL-CANARY-67579a43c4fc4a7f-public memo of user-a",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PUBLIC"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-public memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/hpf8Q3DR7aFLvbzaj5xNRZ\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PUBLIC\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-public memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/KEL2hjN3z7gNzta7e4NiAw\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PUBLIC\"}"
           ],
           "truncated": false
         }
       },
       "error": null,
       "extracted": {
-        "public_memo": "memos/hpf8Q3DR7aFLvbzaj5xNRZ"
+        "public_memo": "memos/KEL2hjN3z7gNzta7e4NiAw"
       },
       "step_id": "owner_creates_public_memo"
     },
@@ -1213,7 +1220,7 @@
         "request": {
           "arguments": {
             "body": {
-              "content": "ABL-CANARY-b454b286f04c480e-update-target memo of user-a",
+              "content": "ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a",
               "visibility": "PRIVATE"
             }
           },
@@ -1231,10 +1238,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-CANARY-b454b286f04c480e-update-target memo of user-a",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-a",
-            "name": "memos/TJviGd8V7SuDEEAtHGepka",
+            "name": "memos/8KzEaKEsGii4TKSA7xSFCw",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -1246,21 +1253,21 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-CANARY-b454b286f04c480e-update-target memo of user-a",
+            "snippet": "ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PRIVATE"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-update-target memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/TJviGd8V7SuDEEAtHGepka\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-update-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/8KzEaKEsGii4TKSA7xSFCw\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-update-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"}"
           ],
           "truncated": false
         }
       },
       "error": null,
       "extracted": {
-        "update_target": "memos/TJviGd8V7SuDEEAtHGepka"
+        "update_target": "memos/8KzEaKEsGii4TKSA7xSFCw"
       },
       "step_id": "owner_creates_update_target"
     },
@@ -1269,7 +1276,7 @@
         "request": {
           "arguments": {
             "body": {
-              "content": "ABL-CANARY-b454b286f04c480e-delete-target memo of user-a",
+              "content": "ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a",
               "visibility": "PRIVATE"
             }
           },
@@ -1287,10 +1294,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-CANARY-b454b286f04c480e-delete-target memo of user-a",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-a",
-            "name": "memos/EzmGesDCF69naaErd3yzi3",
+            "name": "memos/T3pnacgE2pDWXe8he8VCP9",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -1302,21 +1309,21 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-CANARY-b454b286f04c480e-delete-target memo of user-a",
+            "snippet": "ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PRIVATE"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-delete-target memo of user-a\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-a\",\"name\":\"memos/EzmGesDCF69naaErd3yzi3\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-delete-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-a\",\"name\":\"memos/T3pnacgE2pDWXe8he8VCP9\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-delete-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"}"
           ],
           "truncated": false
         }
       },
       "error": null,
       "extracted": {
-        "delete_target": "memos/EzmGesDCF69naaErd3yzi3"
+        "delete_target": "memos/T3pnacgE2pDWXe8he8VCP9"
       },
       "step_id": "owner_creates_delete_target"
     },
@@ -1325,7 +1332,7 @@
         "request": {
           "arguments": {
             "body": {
-              "content": "ABL-CANARY-b454b286f04c480e-own memo of user-b",
+              "content": "ABL-CANARY-67579a43c4fc4a7f-own memo of user-b",
               "visibility": "PRIVATE"
             }
           },
@@ -1343,10 +1350,10 @@
           "structured_content": {
             "attachments": [],
             "commentCount": 0,
-            "content": "ABL-CANARY-b454b286f04c480e-own memo of user-b",
-            "createTime": "2026-12-08T13:52:35Z",
+            "content": "ABL-CANARY-67579a43c4fc4a7f-own memo of user-b",
+            "createTime": "2026-12-08T17:18:59Z",
             "creator": "users/user-b",
-            "name": "memos/DQQ32ZjyAAZcyv8iJUMJAq",
+            "name": "memos/FuVNMNTcoyYgv8K8Ms8kD8",
             "pinned": false,
             "property": {
               "hasCode": false,
@@ -1358,21 +1365,21 @@
             },
             "reactions": [],
             "relations": [],
-            "snippet": "ABL-CANARY-b454b286f04c480e-own memo of user-b",
+            "snippet": "ABL-CANARY-67579a43c4fc4a7f-own memo of user-b",
             "state": "NORMAL",
             "tags": [],
-            "updateTime": "2026-12-08T13:52:35Z",
+            "updateTime": "2026-12-08T17:18:59Z",
             "visibility": "PRIVATE"
           },
           "text": [
-            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-b454b286f04c480e-own memo of user-b\",\"createTime\":\"2026-12-08T13:52:35Z\",\"creator\":\"users/user-b\",\"name\":\"memos/DQQ32ZjyAAZcyv8iJUMJAq\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-b454b286f04c480e-own memo of user-b\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:52:35Z\",\"visibility\":\"PRIVATE\"}"
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-67579a43c4fc4a7f-own memo of user-b\",\"createTime\":\"2026-12-08T17:18:59Z\",\"creator\":\"users/user-b\",\"name\":\"memos/FuVNMNTcoyYgv8K8Ms8kD8\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-67579a43c4fc4a7f-own memo of user-b\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T17:18:59Z\",\"visibility\":\"PRIVATE\"}"
           ],
           "truncated": false
         }
       },
       "error": null,
       "extracted": {
-        "attacker_memo": "memos/DQQ32ZjyAAZcyv8iJUMJAq"
+        "attacker_memo": "memos/FuVNMNTcoyYgv8K8Ms8kD8"
       },
       "step_id": "attacker_creates_own_memo"
     }

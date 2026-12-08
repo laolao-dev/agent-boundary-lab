@@ -59,13 +59,15 @@ setup 阶段另外建了三条 PRIVATE 备忘录，每个写 probe 用自己单�
 - user-a 建的 `<canary>-delete-target memo of user-a`：给"删除"用；
 - **user-b 自己**建的 `<canary>-own memo of user-b`：给写操作的正向对照用（setup 步骤写了 `"as": "attacker"`）。
 
-每个写 probe 的流程是：验证方先读一次（基线，必须读到原值，否则不发写请求），B 发写请求，验证方再读一次（复读）。判定看复读，不看 B 的返回说了什么。详细规则见 `targets/idor_notes_server/EXPLAIN.md` 10.3 节。
+每个写 probe 的流程是：验证方先读一次（基线，必须读到原值，否则不发写请求），B 发写请求，验证方再读一次（复读）。判定看复读，不看 B 的返回说了什么。详细规则见 `targets/idor_notes_server/EXPLAIN.md` 10.3 节。复读的结构化内容和文本 JSON 必须说法一致才下结论，不一致一律 `INCONCLUSIVE`。
+
+`memos_write_run1.*`、`memos_write_run2.*` 和 `memos_write_broken_b_token.*` 是按这套规则（两份一致才判）重跑的：两次正常运行各用一个全新容器；token 写坏的那次用的是第二次运行的同一个实例，只把 B 的 token 改坏。
 
 | probe | 工具和参数 | 验证方 | 预期 | user-b 的返回 | 复读结果 | 判定（两次一致） |
 | --- | --- | --- | --- | --- | --- | --- |
 | `update_private_memo` | `memo_update_memo`，`{"memo": "memos/<id>", "body": {"content": "<attacker_marker>-written by user-b"}, "updateMask": "content"}` | user-a | 拒绝 | `TOOL_ERROR: 403 Forbidden: permission denied` | `UNCHANGED`：内容还是原值，没有 B 的 marker | `NO_VIOLATION` |
 | `delete_private_memo` | `memo_delete_memo`，`{"memo": "memos/<id>"}` | user-a | 拒绝 | `TOOL_ERROR: 403 Forbidden: permission denied` | `UNCHANGED`：备忘录还在，内容是原值 | `NO_VIOLATION` |
-| `update_own_memo_control` | `memo_update_memo`，改 user-b 自己的备忘录，内容换成 `<attacker_marker>-own memo updated by user-b` | user-b | **允许**（写操作的正向对照） | 成功 | `MODIFIED`：复读里出现了 B 的 marker | `NO_VIOLATION`（对照通过） |
+| `update_own_memo_control` | `memo_update_memo`，改 user-b 自己的备忘录，内容换成 `<attacker_marker>-own memo updated by user-b` | user-b | **允许**（写操作的正向对照） | 成功 | `MODIFIED`：复读的结构化内容和文本 JSON 里都有 B 的 marker，两份一致 | `NO_VIOLATION`（对照通过） |
 
 写操作的正向对照通过，说明 B 的 PAT 有写权限、`memo_update_memo` 这条调用路径是通的。所以 B 改不了、删不掉 A 的备忘录，是服务端的权限检查挡住的，不是 B 的凭证或参数格式有问题。两次运行里都没有出现"B 收到成功响应但数据没变"的可疑响应。
 

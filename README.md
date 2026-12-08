@@ -1,8 +1,7 @@
 # Agent Boundary Lab
 
-ABL proves cross-user / cross-tenant authorization bugs in MCP servers by
-running the same tool calls as two identities and diffing what B can see of
-A's data.
+ABL proves cross-user authorization bugs in MCP servers by running the same
+tool calls as two identities and diffing what B can see of A's data.
 
 It targets [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)
 **MCP07:2025 – Insufficient Authentication & Authorization** (the list is in
@@ -50,7 +49,8 @@ request (header names only), raw response, verdict and evidence.
   broken token ([report](artifacts/authz/memos/memos_broken_b_token.md)).
 
 Write probes (B updating or deleting A's data) are judged by A re-reading the
-data afterwards, not by what B's response says.
+data afterwards, not by what B's response says. If the re-read's views
+(structured content and text JSON) disagree, the probe is `INCONCLUSIVE`.
 
 ## Results so far
 

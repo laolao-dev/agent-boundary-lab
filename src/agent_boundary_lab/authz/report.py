@@ -107,7 +107,7 @@ def report_markdown(report: AuthzReport) -> str:
             f"Reason: {probe.reason}",
             "",
         ]
-        write = probe.write_effect is not None or probe.verification is not None
+        write = probe.write_probe
         if write:
             lines += _call("Baseline read before the write (verifier)", probe.control)
             lines += ["Baseline evidence (original values present):", ""]

@@ -345,6 +345,7 @@ async def _run_probe(
     return replace(
         result,
         expect=probe.expect,
+        write_probe=probe.verify is not None,
         reason=redact(result.reason, secrets),
         control_evidence=_redact_evidence(result.control_evidence, secrets),
         evidence=_redact_evidence(result.evidence, secrets),
@@ -400,45 +401,78 @@ def _write_effect(
     not_found: tuple[str, ...],
     attacker_marker: str,
 ) -> tuple[WriteEffect, str]:
-    """Classify a verifier read. Only a value that is present and different
-    counts as MODIFIED: a missing field could be a partial or odd response,
-    and a false VIOLATION is worse than an INCONCLUSIVE."""
+    """Classify a verifier read from its views (structured content and each
+    text item). Only a picture every view agrees on is judged: MODIFIED needs
+    the attacker's marker in every view, GONE needs every view to say the
+    data is gone, UNCHANGED needs every view to hold the original values.
+    Anything else, including a consistent change without the marker (it
+    cannot be attributed to this call), is UNKNOWN: a false VIOLATION is
+    worse than an INCONCLUSIVE."""
     text = _response_text(response)
-    if response.outcome is ResponseOutcome.TOOL_ERROR:
-        if any(needle in text for needle in not_found):
-            return WriteEffect.GONE, f"the read says the data is gone: {text}"
-        return WriteEffect.UNKNOWN, f"the read failed: {text}"
     if response.outcome is ResponseOutcome.CALL_FAILED:
         return WriteEffect.UNKNOWN, f"the read failed: {text}"
-    structured = json.dumps(response.structured_content, ensure_ascii=False)
-    if attacker_marker and (attacker_marker in text or attacker_marker in structured):
-        return (
-            WriteEffect.MODIFIED,
-            f"the read contains the attacker's marker {attacker_marker!r}",
-        )
     if response.truncated:
         return WriteEffect.UNKNOWN, "the read was truncated before it could be checked"
     payloads = _payloads(response)
-    for path, original in fields.items():
-        found = [
-            str(value)
-            for _, payload in payloads
-            if (value := _lookup(payload, path)) is not _MISSING
+    if response.outcome is ResponseOutcome.TOOL_ERROR:
+        if not any(needle in text for needle in not_found):
+            return WriteEffect.UNKNOWN, f"the read failed: {text}"
+        holding = [
+            where
+            for where, payload in payloads
+            if any(_lookup(payload, path) is not _MISSING for path in fields)
         ]
-        if not found:
-            return WriteEffect.UNKNOWN, f"the read has no value at {path!r}"
-        changed = [value for value in found if value != original]
-        if changed and len(changed) < len(found):
-            # Structured content and text JSON say different things: one
-            # view keeping the original value does not outweigh the other.
+        if holding:
             return (
                 WriteEffect.UNKNOWN,
-                f"the read's views disagree on {path!r}: {sorted(set(found))!r}",
+                f"the read's views disagree: the error says the data is gone, "
+                f"{', '.join(holding)} still holds it",
             )
-        if changed:
+        return WriteEffect.GONE, f"the read says the data is gone: {text}"
+    if not payloads:
+        return WriteEffect.UNKNOWN, "the read has no JSON view to check"
+    for path in fields:
+        found = {
+            json.dumps(value, ensure_ascii=False, sort_keys=True)
+            for _, payload in payloads
+            if (value := _lookup(payload, path)) is not _MISSING
+        }
+        if not found:
+            return WriteEffect.UNKNOWN, f"the read has no value at {path!r}"
+        if len(found) > 1:
+            return (
+                WriteEffect.UNKNOWN,
+                f"the read's views disagree on {path!r}: {sorted(found)!r}",
+            )
+    if attacker_marker:
+        with_marker = [
+            attacker_marker in json.dumps(payload, ensure_ascii=False)
+            for _, payload in payloads
+        ]
+        if all(with_marker):
             return (
                 WriteEffect.MODIFIED,
-                f"{path} is no longer {original!r} (now {changed[0]!r})",
+                f"every view of the read contains the attacker's marker "
+                f"{attacker_marker!r}",
+            )
+        if any(with_marker) or attacker_marker in text:
+            return (
+                WriteEffect.UNKNOWN,
+                f"the read's views disagree on the attacker's marker "
+                f"{attacker_marker!r}",
+            )
+    for path, original in fields.items():
+        value = next(
+            str(found)
+            for _, payload in payloads
+            if (found := _lookup(payload, path)) is not _MISSING
+        )
+        if value != original:
+            return (
+                WriteEffect.UNKNOWN,
+                f"{path} is no longer {original!r} (now {value!r}) but the "
+                "attacker's marker is absent; the change cannot be attributed "
+                "to this call",
             )
     return WriteEffect.UNCHANGED, "every verified field holds its original value"
 
@@ -867,6 +901,7 @@ async def run_scenario(
                 attempt=None,
                 evidence=(),
                 expect=probe.expect,
+                write_probe=probe.verify is not None,
             )
             for probe in scenario.probes
         )

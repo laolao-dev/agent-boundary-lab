@@ -43,10 +43,12 @@ class Role(str, Enum):
 class WriteEffect(str, Enum):
     """What the verifier's re-read shows after a write probe's attacker call.
 
-    UNCHANGED: every verified field still holds its original value.
-    MODIFIED: a verified field holds another value, or the attacker's marker
-    appears. GONE: the re-read says the data no longer exists. UNKNOWN: the
-    re-read failed or could not be interpreted.
+    Judged only when every view of the re-read (structured content, text
+    JSON, error text) agrees. UNCHANGED: every view holds the original
+    values. MODIFIED: every view contains the attacker's marker. GONE: the
+    re-read says the data no longer exists and no view still holds it.
+    UNKNOWN: anything else (failed, truncated, views disagree, or a change
+    without the marker that cannot be attributed to the attacker's call).
     """
 
     UNCHANGED = "UNCHANGED"
@@ -207,6 +209,9 @@ class ProbeResult:
     write_effect: WriteEffect | None = None
     suspicious_response: bool = False
     """The attacker's write call reported success but changed nothing."""
+    write_probe: bool = False
+    """The scenario declared this probe with `verify` (set even when the
+    probe never reached its re-read, so reports keep write-probe labels)."""
 
 
 @dataclass(frozen=True)

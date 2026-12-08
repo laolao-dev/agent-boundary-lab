@@ -65,16 +65,23 @@ deleting A's item). The owner never repeats a write as a control. Instead the
 verifier (`"as": "owner"`, required for deny probes) calls `verify.tool` before
 the attacker's call, and must see every `verify.fields` path holding its
 original value, or the write is not sent (`INCONCLUSIVE`). It calls it again
-afterwards:
+afterwards. The re-read's views (structured content, each text item that
+parses as JSON, and the error text of a tool error) are judged only when they
+all agree:
 
-- a field now holds another value, or the re-read contains
-  `{{attacker_marker}}` (a fresh per-run value for content B writes; ignored
-  if the baseline already contained it), or the re-read is a tool error
-  containing a `verify.not_found` text: `VIOLATION`;
-- the re-read fails, lacks a verified field, or its structured content and
-  text JSON disagree on a field: `INCONCLUSIVE`;
-- data unchanged and B refused: `NO_VIOLATION`. A deny write probe must list
-  `verify.refused` texts (for example `403 Forbidden`); only a tool error
+- every view contains `{{attacker_marker}}` (a fresh per-run value for content
+  B writes; ignored if the baseline already contained it) and the views agree
+  on every verified field, or the re-read is a tool error containing a
+  `verify.not_found` text and no view still holds a verified field:
+  `VIOLATION`;
+- anything else that is not "unchanged" is `INCONCLUSIVE`: the re-read fails,
+  is truncated or lacks a verified field; views disagree on a field (with or
+  without the marker, even if each holds a different new value); the marker
+  is in some views only; the error says "not found" while another view still
+  holds the data; or every view shows the same new value but no marker (the
+  change cannot be attributed to B's call);
+- every view holds the original values and B refused: `NO_VIOLATION`. A
+  deny write probe must list `verify.refused` texts (for example `403 Forbidden`); only a tool error
   containing one, or an HTTP 401/403, is a refusal. Any other tool error is
   `INCONCLUSIVE`: the write may have failed before any permission check;
 - data unchanged but B's call reported success: `INCONCLUSIVE`, flagged as a
@@ -85,7 +92,8 @@ afterwards:
 anything (an empty text would match every error).
 
 An expected-allow write probe (B writing its own item, verified as the
-attacker) passes only if B's call succeeds and the re-read shows the change.
+attacker) passes only if B's call succeeds and the re-read shows the change
+by the same rules (B's marker in every view, or every view saying it is gone).
 `detect` is optional on write probes; if given, owner data in B's write
 response is still a `VIOLATION`. Write probes change data on a vulnerable
 server: run them only against a disposable instance.

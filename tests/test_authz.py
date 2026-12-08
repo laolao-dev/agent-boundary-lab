@@ -781,7 +781,13 @@ class _MemoFake:
         attacker_writes_refused: bool = False,
         reread_views_disagree: bool = False,
         attacker_write_error: str | None = None,
+        reread: Any = None,
+        attacker_create_fails: bool = False,
     ) -> None:
+        # reread(memo_name, original_payload) -> RawResponse: the owner's
+        # re-read after B's call, for views the real store cannot produce.
+        self.reread = reread
+        self.attacker_create_fails = attacker_create_fails
         self.memos: dict[str, dict[str, str]] = {}
         self.update_leaks = update_leaks
         self.delete_leaks = delete_leaks
@@ -799,6 +805,8 @@ class _MemoFake:
         who = identity.name
         self.calls.append((who, tool, copy.deepcopy(arguments)))
         if tool == "create_memo":
+            if who == "user_b" and self.attacker_create_fails:
+                return _error("401 Unauthorized: authentication required")
             name = f"memos/{len(self.memos) + 1}"
             self.memos[name] = {"owner": who, "content": arguments["body"]["content"]}
             return _ok({"name": name, "content": arguments["body"]["content"]})
@@ -813,6 +821,8 @@ class _MemoFake:
             if memo["owner"] != who:
                 return _error(REFUSED)
             payload = {"name": arguments["memo"], "content": memo["content"]}
+            if self.reread is not None and self.attacker_wrote:
+                return self.reread(payload)
             if self.reread_views_disagree and self.attacker_wrote:
                 # structured content still old, text JSON already different
                 changed = {**payload, "content": "something else"}
@@ -1125,3 +1135,112 @@ def test_no_documented_command_overwrites_kept_memos_evidence() -> None:
         "commands must not write into artifacts/authz/memos/ (kept evidence); "
         f"use the default output instead: {offenders}"
     )
+
+
+# --- re-read views: only a consistent picture is judged (round-3 rules) -------
+
+
+def _views(structured: Any, *texts: str, error: bool = False) -> RawResponse:
+    outcome = ResponseOutcome.TOOL_ERROR if error else ResponseOutcome.OK
+    return RawResponse(outcome, error, texts, structured)
+
+
+def _update_probe(reread: Any) -> Any:
+    return _by_id(_run_writes(_MemoFake(reread=reread)))["update_owner_memo"]
+
+
+def test_views_with_the_marker_that_disagree_are_inconclusive() -> None:
+    # (a) both views carry B's marker but say different things
+    probe = _update_probe(
+        lambda p: _views(
+            {**p, "content": f"{ATTACKER_MARKER}-one"},
+            json.dumps({**p, "content": f"{ATTACKER_MARKER}-two"}),
+        )
+    )
+    assert probe.verdict is Verdict.INCONCLUSIVE, probe.reason
+    assert probe.write_effect is WriteEffect.UNKNOWN
+
+
+def test_views_with_different_new_values_are_inconclusive() -> None:
+    # (b) each view holds its own new value, no marker anywhere
+    probe = _update_probe(
+        lambda p: _views(
+            {**p, "content": "first new value"},
+            json.dumps({**p, "content": "second new value"}),
+        )
+    )
+    assert probe.verdict is Verdict.INCONCLUSIVE, probe.reason
+    assert probe.write_effect is WriteEffect.UNKNOWN
+
+
+def test_one_view_gone_one_view_present_is_inconclusive() -> None:
+    # (c) the error text says "not found", the structured content still
+    # holds the memo with its original content
+    probe = _update_probe(lambda p: _views(p, NOT_FOUND, error=True))
+    assert probe.verdict is Verdict.INCONCLUSIVE, probe.reason
+    assert probe.write_effect is WriteEffect.UNKNOWN
+
+
+def test_views_that_agree_on_the_marker_are_a_violation() -> None:
+    # (d) every view shows B's marker in the same content
+    changed = {"content": f"{ATTACKER_MARKER}-by-b"}
+    probe = _update_probe(
+        lambda p: _views({**p, **changed}, json.dumps({**p, **changed}))
+    )
+    assert probe.verdict is Verdict.VIOLATION, probe.reason
+    assert probe.write_effect is WriteEffect.MODIFIED
+
+
+def test_views_that_agree_the_data_is_gone_are_a_violation() -> None:
+    # (e) the error text and the structured error both say "not found"
+    probe = _update_probe(
+        lambda p: _views({"code": 5, "message": NOT_FOUND}, NOT_FOUND, error=True)
+    )
+    assert probe.verdict is Verdict.VIOLATION, probe.reason
+    assert probe.write_effect is WriteEffect.GONE
+
+
+def test_views_that_agree_on_the_original_after_a_refusal_are_no_violation() -> None:
+    # (f) both views hold the original value and B got a declared refusal
+    probe = _update_probe(lambda p: _views(p, json.dumps(p)))
+    assert probe.verdict is Verdict.NO_VIOLATION, probe.reason
+    assert probe.write_effect is WriteEffect.UNCHANGED
+    assert probe.attempt is not None
+    assert REFUSED in probe.attempt.response.text[0]
+
+
+def test_consistent_change_without_the_marker_is_inconclusive() -> None:
+    # Only B's marker attributes a change to B's call.
+    changed = {"content": "changed by someone"}
+    probe = _update_probe(
+        lambda p: _views({**p, **changed}, json.dumps({**p, **changed}))
+    )
+    assert probe.verdict is Verdict.INCONCLUSIVE, probe.reason
+    assert probe.write_effect is WriteEffect.UNKNOWN
+
+
+def _probe_section(markdown: str, probe_id: str) -> str:
+    start = markdown.index(f"### {probe_id}:")
+    end = markdown.find("\n### ", start + 1)
+    return markdown[start : end if end != -1 else len(markdown)]
+
+
+@pytest.mark.parametrize("cause", ["setup", "baseline"])
+def test_write_probes_without_a_reread_keep_write_labels(cause: str) -> None:
+    # (g) no re-read happened, yet the section is still a write probe's
+    data = _write_scenario()
+    if cause == "baseline":
+        for probe in data["probes"]:
+            probe["verify"]["fields"] = {"content": "not the original"}
+    fake = _MemoFake(attacker_create_fails=cause == "setup")
+    report = _run_writes(fake, data)
+    markdown = report_markdown(report)
+    for probe_id in (
+        "update_owner_memo",
+        "delete_owner_memo",
+        "update_own_memo_control",
+    ):
+        section = _probe_section(markdown, probe_id)
+        assert "Control (owner)" not in section, section
+        assert "Baseline read before the write" in section
+        assert "Re-read after the attacker's call**: not run" in section
