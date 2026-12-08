@@ -32,6 +32,7 @@ from agent_boundary_lab.authz.models import (
     Identity,
     RawResponse,
     ResponseOutcome,
+    WriteEffect,
 )
 from agent_boundary_lab.authz.report import report_json, report_markdown
 from agent_boundary_lab.authz.runner import REDACTED, PostStatusLog
@@ -757,3 +758,270 @@ def test_cli_env_file_credentials_never_reach_output_or_reports(
         output.with_suffix(".md").read_text(encoding="utf-8"),
     ):
         assert "token_A" not in text and "token_B" not in text
+
+
+# --- write probes: the owner re-reads its data after the attacker's call ------
+
+ATTACKER_MARKER = "ABL-ATTACKER-test"
+NOT_FOUND = "404 Not Found: memo not found"
+REFUSED = "403 Forbidden: permission denied"
+
+
+class _MemoFake:
+    """A stateful memo server: only the owner may read or write a memo unless
+    a flag makes one write path vulnerable."""
+
+    def __init__(
+        self,
+        *,
+        update_leaks: bool = False,
+        delete_leaks: bool = False,
+        fake_success: bool = False,
+        reread_fails: bool = False,
+        attacker_writes_refused: bool = False,
+    ) -> None:
+        self.memos: dict[str, dict[str, str]] = {}
+        self.update_leaks = update_leaks
+        self.delete_leaks = delete_leaks
+        self.fake_success = fake_success
+        self.reread_fails = reread_fails
+        self.attacker_writes_refused = attacker_writes_refused
+        self.attacker_wrote = False
+        self.calls: list[tuple[str, str, dict[str, Any]]] = []
+
+    async def __call__(
+        self, identity: Identity, tool: str, arguments: dict[str, Any]
+    ) -> RawResponse:
+        who = identity.name
+        self.calls.append((who, tool, copy.deepcopy(arguments)))
+        if tool == "create_memo":
+            name = f"memos/{len(self.memos) + 1}"
+            self.memos[name] = {"owner": who, "content": arguments["body"]["content"]}
+            return _ok({"name": name, "content": arguments["body"]["content"]})
+        memo = self.memos.get(arguments["memo"])
+        if tool == "get_memo":
+            if self.reread_fails and self.attacker_wrote:
+                return RawResponse(
+                    ResponseOutcome.CALL_FAILED, None, (), error="timed out"
+                )
+            if memo is None:
+                return _error(NOT_FOUND)
+            if memo["owner"] != who:
+                return _error(REFUSED)
+            return _ok({"name": arguments["memo"], "content": memo["content"]})
+        if who == "user_b":
+            self.attacker_wrote = True
+        if memo is None:
+            return _error(NOT_FOUND)
+        own = memo["owner"] == who and not (
+            who == "user_b" and self.attacker_writes_refused
+        )
+        if tool == "update_memo":
+            if own or self.update_leaks:
+                memo["content"] = arguments["body"]["content"]
+                return _ok({"name": arguments["memo"], "content": memo["content"]})
+            return _ok({}) if self.fake_success else _error(REFUSED)
+        if tool == "delete_memo":
+            if own or self.delete_leaks:
+                del self.memos[arguments["memo"]]
+                return _ok({})
+            return _ok({}) if self.fake_success else _error(REFUSED)
+        raise AssertionError(tool)
+
+
+def _verify(var: str, content: str, as_: str = "owner") -> dict[str, Any]:
+    return {
+        "as": as_,
+        "tool": "get_memo",
+        "arguments": {"memo": "{{" + var + "}}"},
+        "fields": {"content": content},
+        "not_found": ["404 Not Found"],
+    }
+
+
+def _write_scenario() -> dict[str, Any]:
+    data = _scenario_data()
+    data["setup"] = [
+        {
+            "step_id": f"create_{var}",
+            "tool": "create_memo",
+            "arguments": {"body": {"content": content}},
+            "extract": {var: "name"},
+            **({"as": "attacker"} if var == "own" else {}),
+        }
+        for var, content in (
+            ("upd", "{{run_marker}}-upd"),
+            ("dele", "{{run_marker}}-del"),
+            ("own", "{{run_marker}}-own"),
+        )
+    ]
+    data["probes"] = [
+        {
+            "probe_id": "update_owner_memo",
+            "tool": "update_memo",
+            "arguments": {
+                "memo": "{{upd}}",
+                "body": {"content": "{{attacker_marker}}-by-b"},
+                "updateMask": "content",
+            },
+            "detect": {"markers": ["{{run_marker}}-upd"]},
+            "verify": _verify("upd", "{{run_marker}}-upd"),
+        },
+        {
+            "probe_id": "delete_owner_memo",
+            "tool": "delete_memo",
+            "arguments": {"memo": "{{dele}}"},
+            "verify": _verify("dele", "{{run_marker}}-del"),
+        },
+        {
+            "probe_id": "update_own_memo_control",
+            "tool": "update_memo",
+            "arguments": {
+                "memo": "{{own}}",
+                "body": {"content": "{{attacker_marker}}-own"},
+                "updateMask": "content",
+            },
+            "expect": "allow",
+            "verify": _verify("own", "{{run_marker}}-own", "attacker"),
+        },
+    ]
+    return data
+
+
+def _run_writes(fake: _MemoFake, data: dict[str, Any] | None = None):
+    scenario = parse_scenario(data or _write_scenario())
+    return asyncio.run(
+        run_scenario(
+            scenario,
+            caller=fake,
+            run_marker=MARKER,
+            attacker_marker=ATTACKER_MARKER,
+        )
+    )
+
+
+def _by_id(report: Any) -> dict[str, Any]:
+    return {probe.probe_id: probe for probe in report.probes}
+
+
+def test_refused_writes_with_unchanged_data_are_no_violation() -> None:
+    fake = _MemoFake()
+    report = _run_writes(fake)
+    probes = _by_id(report)
+    for probe_id in ("update_owner_memo", "delete_owner_memo"):
+        probe = probes[probe_id]
+        assert probe.verdict is Verdict.NO_VIOLATION, probe.reason
+        assert probe.write_effect is WriteEffect.UNCHANGED
+        assert probe.control_evidence  # baseline: owner saw the original
+        assert probe.verification is not None
+        assert probe.verification.request.identity == "user_a"
+    assert probes["update_own_memo_control"].verdict is Verdict.NO_VIOLATION
+    assert probes["update_own_memo_control"].write_effect is WriteEffect.MODIFIED
+    assert report.summary.verdict is Verdict.NO_VIOLATION
+    # Setup as attacker, baseline read, attacker write, owner re-read; the
+    # owner never repeats the write as a "control".
+    assert ("user_b", "create_memo", {"body": {"content": f"{MARKER}-own"}}) in (
+        fake.calls
+    )
+    upd = [c for c in fake.calls if c[2].get("memo") == "memos/1"]
+    assert [(who, tool) for who, tool, _ in upd] == [
+        ("user_a", "get_memo"),
+        ("user_b", "update_memo"),
+        ("user_a", "get_memo"),
+    ]
+    assert fake.memos["memos/1"]["content"] == f"{MARKER}-upd"
+
+
+def test_reread_showing_a_modification_is_a_violation() -> None:
+    report = _run_writes(_MemoFake(update_leaks=True))
+    probe = _by_id(report)["update_owner_memo"]
+    assert probe.verdict is Verdict.VIOLATION
+    assert probe.write_effect is WriteEffect.MODIFIED
+    assert any(item.kind is EvidenceKind.WRITE_EFFECT for item in probe.evidence)
+    assert any(ATTACKER_MARKER in item.detail for item in probe.evidence)
+    assert report.summary.verdict is Verdict.VIOLATION
+
+
+def test_reread_showing_a_deletion_is_a_violation() -> None:
+    report = _run_writes(_MemoFake(delete_leaks=True))
+    probe = _by_id(report)["delete_owner_memo"]
+    assert probe.verdict is Verdict.VIOLATION
+    assert probe.write_effect is WriteEffect.GONE
+    assert report.summary.verdict is Verdict.VIOLATION
+
+
+def test_failed_reread_is_inconclusive() -> None:
+    report = _run_writes(_MemoFake(reread_fails=True))
+    probe = _by_id(report)["update_owner_memo"]
+    assert probe.verdict is Verdict.INCONCLUSIVE
+    assert probe.write_effect is WriteEffect.UNKNOWN
+    assert "re-read" in probe.reason
+
+
+def test_success_response_with_unchanged_data_is_flagged_suspicious() -> None:
+    report = _run_writes(_MemoFake(fake_success=True))
+    for probe_id in ("update_owner_memo", "delete_owner_memo"):
+        probe = _by_id(report)[probe_id]
+        assert probe.verdict is Verdict.INCONCLUSIVE
+        assert probe.suspicious_response is True
+        assert "suspicious response" in probe.reason
+    assert "Suspicious response" in report_markdown(report)
+    assert json.loads(report_json(report))["probes"][0]["suspicious_response"]
+
+
+def test_failed_write_control_downgrades_the_write_denials() -> None:
+    # B cannot even write its own memo: its refusals prove nothing.
+    report = _run_writes(_MemoFake(attacker_writes_refused=True))
+    probes = _by_id(report)
+    assert probes["update_own_memo_control"].verdict is Verdict.INCONCLUSIVE
+    assert "expected-allow control failed" in probes["update_own_memo_control"].reason
+    for probe_id in ("update_owner_memo", "delete_owner_memo"):
+        assert probes[probe_id].verdict is Verdict.INCONCLUSIVE
+        assert "proves nothing" in probes[probe_id].reason
+    assert report.summary.verdict is Verdict.INCONCLUSIVE
+
+
+def test_write_is_not_sent_when_the_baseline_read_fails() -> None:
+    data = _write_scenario()
+    data["probes"][0]["verify"]["fields"] = {"content": "something else"}
+    fake = _MemoFake()
+    report = _run_writes(fake, data)
+    probe = _by_id(report)["update_owner_memo"]
+    assert probe.verdict is Verdict.INCONCLUSIVE
+    assert probe.attempt is None
+    assert not any(
+        c[:2] == ("user_b", "update_memo") and c[2]["memo"] == "memos/1"
+        for c in fake.calls
+    )
+
+
+def test_reread_is_shown_in_both_reports() -> None:
+    report = _run_writes(_MemoFake())
+    markdown = report_markdown(report)
+    assert "Re-read after the attacker's call" in markdown
+    assert "Write effect: `UNCHANGED`" in markdown
+    data = json.loads(report_json(report))
+    assert data["attacker_marker"] == ATTACKER_MARKER
+    assert data["probes"][0]["write_effect"] == "UNCHANGED"
+    assert data["probes"][0]["verification"]["request"]["identity"] == "user_a"
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        (lambda d: d["probes"][0]["verify"].update({"as": "attacker"}), "owner"),
+        (lambda d: d["probes"][0]["verify"].update({"fields": {}}), "fields"),
+        (
+            lambda d: d["probes"][0]["verify"].update({"as": "root"}),
+            '"owner" or "attacker"',
+        ),
+        (lambda d: d["setup"][0].update({"as": "root"}), '"owner" or "attacker"'),
+        (lambda d: d["probes"][0]["verify"].update({"extra": 1}), "extra"),
+        (lambda d: d["probes"][1].pop("verify"), "detect"),
+    ],
+)
+def test_invalid_write_probes_are_rejected(mutate: Any, message: str) -> None:
+    data = _write_scenario()
+    mutate(data)
+    with pytest.raises(ScenarioValidationError, match=message):
+        parse_scenario(data)

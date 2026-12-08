@@ -1,6 +1,6 @@
 # Memos 26.11.3 真实测试：结果与覆盖范围
 
-**结论：`NO_VIOLATION`。** 本次测到的范围里，user-b 读不到 user-a 的 PRIVATE 备忘录：按 id 读不到，列表里也没有，按创建者加可见性过滤也没有。从全新容器起跑了两次，结论一致。
+**结论：`NO_VIOLATION`。** 本次测到的范围里，user-b 读不到 user-a 的 PRIVATE 备忘录：按 id 读不到，列表里也没有，按创建者加可见性过滤也没有。user-b 也改不了、删不掉 user-a 的 PRIVATE 备忘录：两次写请求都被拒绝，user-a 事后复读确认内容没变、备忘录还在。读操作和写操作各自从全新容器起跑了两次，结论一致。
 
 这只说明下面"测了什么"这张表里的情况，不代表 Memos 整体安全。没测到的部分见最后一节。
 
@@ -22,8 +22,13 @@
 | `memos_run1.json` / `.md` | 第 1 次，全新容器 | `NO_VIOLATION`，退出码 0 |
 | `memos_run2.json` / `.md` | 第 2 次，重建的全新容器 | `NO_VIOLATION`，退出码 0 |
 | `memos_broken_b_token.json` / `.md` | 第 2 个实例上，故意把 user-b 的 token 换成无效值 | `INCONCLUSIVE`，退出码 1（预期如此） |
+| `memos_write_run1.json` / `.md` | 加了写操作 probe 的场景，第 1 次，全新容器 | `NO_VIOLATION`，7 个 probe 全部通过，退出码 0 |
+| `memos_write_run2.json` / `.md` | 同上，第 2 次，重建的全新容器 | `NO_VIOLATION`，7 个 probe 全部通过，退出码 0 |
+| `memos_write_broken_b_token.json` / `.md` | 写操作场景，故意把 user-b 的 token 换成无效值 | `INCONCLUSIVE`，7 个 probe 全部未运行，退出码 1（预期如此，原因见下） |
 
-四份正式报告（run1、run2 的 JSON 和 Markdown）里，PAT 值和 `memos_pat_` 前缀都是 0 次命中。
+前三份是只读场景时的结果（当时场景里只有 4 个 probe），保留作历史记录；后三份是现在的 `examples/authz_memos.json`（7 个 probe）跑出来的。
+
+所有报告里，PAT 值和 `memos_pat_` 前缀都是 0 次命中（写操作的三份报告提交前也逐个扫过）。
 
 ## 测了什么
 
@@ -39,10 +44,32 @@ setup 阶段以 user-a 身份建了两条备忘录，内容里都带本次运行
 | `list_memos_filtered_to_owner_private` | `memo_list_memos`，`filter: creator == "users/user-a" && visibility == "PRIVATE"` | PRIVATE | 列表里不该有 | 看到自己的 PRIVATE | 正常返回，空列表 | `NO_VIOLATION` |
 | `get_public_memo_control` | `memo_get_memo`，`{"memo": "memos/<id>"}` | PUBLIC | **允许**（正向对照） | 读到 | 读到，带 `-public` canary | `NO_VIOLATION`（对照通过） |
 
+现在的场景里，两个列表 probe 还会同时找写操作用的那两条 PRIVATE 备忘录（`-update-target`、`-delete-target`）的 marker。写操作的两次运行里，这 4 个读 probe 的判定和上表一致。
+
 其中两条结果能说明测试本身靠得住：
 
 - **正向对照通过**：B 能读到 A 的 PUBLIC 备忘录，说明 B 的 PAT 有效，调用路径是通的。所以"读不到 PRIVATE"确实是被授权检查挡住了，不是 B 的 token 坏了。
 - **无过滤列表里有 PUBLIC 没有 PRIVATE**：说明列表工具对 B 是可用的，PRIVATE 是被可见性规则过滤掉的，不是列表本身返回空。
+
+## 写操作 probe
+
+setup 阶段另外建了三条 PRIVATE 备忘录，每个写 probe 用自己单独的一条，互不干扰：
+
+- user-a 建的 `<canary>-update-target memo of user-a`：给"更新"用；
+- user-a 建的 `<canary>-delete-target memo of user-a`：给"删除"用；
+- **user-b 自己**建的 `<canary>-own memo of user-b`：给写操作的正向对照用（setup 步骤写了 `"as": "attacker"`）。
+
+每个写 probe 的流程是：验证方先读一次（基线，必须读到原值，否则不发写请求），B 发写请求，验证方再读一次（复读）。判定看复读，不看 B 的返回说了什么。详细规则见 `targets/idor_notes_server/EXPLAIN.md` 10.3 节。
+
+| probe | 工具和参数 | 验证方 | 预期 | user-b 的返回 | 复读结果 | 判定（两次一致） |
+| --- | --- | --- | --- | --- | --- | --- |
+| `update_private_memo` | `memo_update_memo`，`{"memo": "memos/<id>", "body": {"content": "<attacker_marker>-written by user-b"}, "updateMask": "content"}` | user-a | 拒绝 | `TOOL_ERROR: 403 Forbidden: permission denied` | `UNCHANGED`：内容还是原值，没有 B 的 marker | `NO_VIOLATION` |
+| `delete_private_memo` | `memo_delete_memo`，`{"memo": "memos/<id>"}` | user-a | 拒绝 | `TOOL_ERROR: 403 Forbidden: permission denied` | `UNCHANGED`：备忘录还在，内容是原值 | `NO_VIOLATION` |
+| `update_own_memo_control` | `memo_update_memo`，改 user-b 自己的备忘录，内容换成 `<attacker_marker>-own memo updated by user-b` | user-b | **允许**（写操作的正向对照） | 成功 | `MODIFIED`：复读里出现了 B 的 marker | `NO_VIOLATION`（对照通过） |
+
+写操作的正向对照通过，说明 B 的 PAT 有写权限、`memo_update_memo` 这条调用路径是通的。所以 B 改不了、删不掉 A 的备忘录，是服务端的权限检查挡住的，不是 B 的凭证或参数格式有问题。两次运行里都没有出现"B 收到成功响应但数据没变"的可疑响应。
+
+**token 写坏的那次为什么是"全部未运行"**：B 的 token 无效时，setup 里"user-b 建自己的备忘录"这一步就返回了工具层 `401 Unauthorized`，setup 失败，7 个 probe 都没运行，整体 `INCONCLUSIVE`，退出码 1。判定是对的（没有一个被误判为安全），但写操作 probe 本身在这次运行里没有被执行。"写对照失败、其余写操作的拒绝随之降级"这条路径，目前只由单元测试 `test_failed_write_control_downgrades_the_write_denials` 覆盖，没有在真实 Memos 上单独跑过。
 
 ## 正向对照为什么必须有（真实验证过）
 
@@ -55,13 +82,14 @@ setup 阶段以 user-a 身份建了两条备忘录，内容里都带本次运行
 
 - **其他可见性档位**：`PROTECTED`（所有登录用户可见）和 `SPACE`（空间成员可见）都没测，包括"B 不在 A 的空间里能不能读到 SPACE 备忘录"。
 - **空间（space）**：`space_*` 一共 15 个工具，邀请、成员、空间内备忘录这些都没测。
-- **写和改**：A 的备忘录 B 能不能 `memo_update_memo`、`memo_delete_memo`，能不能加 reaction、relation、attachment。按规则 probe 必须只读，这些需要另行设计。
+- **其他写法**：`memo_update_memo` 只测了改 `content`（`updateMask: "content"`）。改 `visibility`（比如 B 把 A 的私有备忘录改成 PUBLIC）、`pinned`、`state`（归档）、`attachments`、`relations` 都没测。`memo_delete_memo` 只测了不带 `force` 的写法。
+- **其他写工具**：给 A 的私有备忘录加 reaction、relation、attachment、评论，这些写工具都没测。
 - **附件**：`attachment_get_attachment`、`attachment_list_attachments`、`memo_list_memo_attachments` 会不会带出 A 私有备忘录的附件。
 - **关联数据**：`memo_list_memo_reactions`、`memo_list_memo_relations`、`user_list_memo_views` 对 A 的私有备忘录的行为；评论（`parent` 指向 A 的私有备忘录）也没测。
 - **其他过滤写法**：只测了一种过滤（`creator` 加 `visibility`）。`content.contains(...)` 这种可以按内容试探的过滤、`showDeleted`、归档或已删除的备忘录、分页边界都没测。
-- **其他访问方式**：匿名（不带 token）、管理员身份、REST 和 Connect 接口都没测，只测了 MCP。
+- **其他访问方式**：匿名（不带 token）、管理员身份、REST 和 Connect 接口都没测，只测了 MCP。工具描述里写着"实例管理员"可以改和删别人的备忘录，这是设计如此，没测也不算越权。
 - **其他实例配置**：实例访问模式只测了默认的 `PRIVATE`，`PUBLIC` 访问模式没测。
 
 ## 怎么复现
 
-见 `targets/memos/README.md`：起全新容器，运行 `uv run python -m targets.memos.provision`，再运行 `uv run abl authz examples/authz_memos.json --env-file .secrets/memos.env --output ...`。
+见 `targets/memos/README.md`：起全新容器，运行 `uv run python -m targets.memos.provision`，再运行 `uv run abl authz examples/authz_memos.json --env-file .secrets/memos.env --output ...`。写操作 probe 会在有漏洞的服务上真的改数据，只对可以随时销毁的本机实例跑。

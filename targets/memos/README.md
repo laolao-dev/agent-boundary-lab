@@ -70,6 +70,14 @@ holds no credentials. Results and coverage: `artifacts/authz/memos/`.
 - `memo_get_memo` takes `{"memo": ...}`; both `<id>` and `memos/<id>` work.
 - `memo_list_memos` takes `filter` (CEL), `orderBy`, `pageSize`, `pageToken`,
   `showDeleted`.
+- `memo_update_memo` requires `memo` (id), `body` (the new fields, e.g.
+  `{"content": ...}`) and `updateMask` (a string such as `"content"`; also
+  supports `visibility`, `pinned`, `state`, ...). Its description says it
+  requires the memo creator or an instance administrator.
+- `memo_delete_memo` takes `memo` (id) and an optional `force` (ignored by the
+  server); it deletes the memo and its comment subtree. Same permission note.
+- Refused update or delete: tool error `403 Forbidden: permission denied`.
+  Reading a deleted memo: tool error `404 Not Found: memo not found`.
 - An unauthorized read is a tool error, not an HTTP error:
   `403 Forbidden: permission denied`. A bad token is also a tool error
   (`401 Unauthorized: authentication required`), so the scenario's

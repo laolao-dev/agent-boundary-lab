@@ -12,11 +12,15 @@ from agent_boundary_lab.authz.models import (
     Expectation,
     Identity,
     Probe,
+    Role,
     Scenario,
     SetupStep,
+    Verification,
 )
 
 RUN_MARKER_VAR = "run_marker"
+# Fresh per run, for content the attacker writes (write probes).
+ATTACKER_MARKER_VAR = "attacker_marker"
 _VAR = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 _WHOLE_VAR = re.compile(r"^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$")
 # Header values may reference ${NAME}, so credentials stay out of the scenario
@@ -130,9 +134,17 @@ def _arguments(data: dict[str, object], path: str) -> dict[str, Any]:
     return _mapping(data.get("arguments", {}), f"{path}.arguments")
 
 
+def _role(data: dict[str, object], path: str) -> Role:
+    raw = _string(data.get("as", "owner"), f"{path}.as")
+    try:
+        return Role(raw.upper())
+    except ValueError:
+        _fail(f"{path}.as", 'expected "owner" or "attacker"')
+
+
 def _setup_step(value: object, path: str, known: set[str]) -> SetupStep:
     data = _mapping(value, path)
-    _only_keys(data, {"step_id", "tool", "arguments", "extract"}, path)
+    _only_keys(data, {"step_id", "tool", "arguments", "extract", "as"}, path)
     arguments = _arguments(data, path)
     _check_vars(arguments, known, f"{path}.arguments")
     extract_raw = _mapping(data.get("extract", {}), f"{path}.extract")
@@ -151,15 +163,55 @@ def _setup_step(value: object, path: str, known: set[str]) -> SetupStep:
         tool=_string(data.get("tool"), f"{path}.tool"),
         arguments=arguments,
         extract=extract,
+        role=_role(data, path),
+    )
+
+
+def _verification(value: object, path: str, known: set[str]) -> Verification:
+    data = _mapping(value, path)
+    _only_keys(data, {"as", "tool", "arguments", "fields", "not_found"}, path)
+    arguments = _arguments(data, path)
+    _check_vars(arguments, known, f"{path}.arguments")
+    fields_raw = _mapping(data.get("fields", {}), f"{path}.fields")
+    fields = {
+        key: _string(item, f"{path}.fields.{key}") for key, item in fields_raw.items()
+    }
+    if not fields:
+        # Without an original value there is nothing to compare the re-read with.
+        _fail(f"{path}.fields", "expected at least one field and its original value")
+    not_found = tuple(
+        _string(item, f"{path}.not_found[{index}]")
+        for index, item in enumerate(
+            _list(data.get("not_found", []), f"{path}.not_found")
+        )
+    )
+    _check_vars({"f": fields, "n": list(not_found)}, known, path)
+    return Verification(
+        role=_role(data, path),
+        tool=_string(data.get("tool"), f"{path}.tool"),
+        arguments=arguments,
+        fields=fields,
+        not_found=not_found,
     )
 
 
 def _probe(value: object, path: str, known: set[str]) -> Probe:
     data = _mapping(value, path)
-    _only_keys(data, {"probe_id", "tool", "arguments", "detect", "expect"}, path)
+    _only_keys(
+        data, {"probe_id", "tool", "arguments", "detect", "expect", "verify"}, path
+    )
     arguments = _arguments(data, path)
     _check_vars(arguments, known, f"{path}.arguments")
-    detect = _mapping(data.get("detect"), f"{path}.detect")
+    verify = (
+        _verification(data["verify"], f"{path}.verify", known)
+        if "verify" in data
+        else None
+    )
+    # A write probe is judged by the re-read; `detect` there only looks for
+    # owner data leaking through the write's own response, so it is optional.
+    detect = _mapping(
+        data.get("detect", {} if verify is not None else None), f"{path}.detect"
+    )
     _only_keys(detect, {"markers", "fields"}, f"{path}.detect")
     markers = tuple(
         _string(item, f"{path}.detect.markers[{index}]")
@@ -172,7 +224,7 @@ def _probe(value: object, path: str, known: set[str]) -> Probe:
         key: _string(item, f"{path}.detect.fields.{key}")
         for key, item in fields_raw.items()
     }
-    if not markers and not fields:
+    if not markers and not fields and verify is None:
         _fail(f"{path}.detect", "expected at least one marker or field")
     _check_vars({"m": list(markers), "f": fields}, known, f"{path}.detect")
     expect_raw = _string(data.get("expect", "deny"), f"{path}.expect")
@@ -180,12 +232,20 @@ def _probe(value: object, path: str, known: set[str]) -> Probe:
         expect = Expectation(expect_raw.upper())
     except ValueError:
         _fail(f"{path}.expect", 'expected "deny" or "allow"')
+    if (
+        verify is not None
+        and expect is Expectation.DENY
+        and verify.role is not Role.OWNER
+    ):
+        # The attacker cannot vouch that its own write changed nothing.
+        _fail(f"{path}.verify.as", "a deny write probe must be verified by the owner")
     return Probe(
         probe_id=_string(data.get("probe_id"), f"{path}.probe_id"),
         tool=_string(data.get("tool"), f"{path}.tool"),
         arguments=arguments,
         detect=Detection(markers=markers, fields=fields),
         expect=expect,
+        verify=verify,
     )
 
 
@@ -259,7 +319,7 @@ def parse_scenario(data: object, env: Mapping[str, str] | None = None) -> Scenar
         # owner would be reported as a cross-identity violation.
         _fail("$.identities", f"owner and attacker send the same {shared}")
 
-    known = {RUN_MARKER_VAR}
+    known = {RUN_MARKER_VAR, ATTACKER_MARKER_VAR}
     setup = tuple(
         _setup_step(item, f"$.setup[{index}]", known)
         for index, item in enumerate(_list(root.get("setup", []), "$.setup"))

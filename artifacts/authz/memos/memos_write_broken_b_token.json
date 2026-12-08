@@ -1,0 +1,374 @@
+{
+  "attacker": "user-b",
+  "attacker_marker": "ABL-ATTACKER-fc04de5b1ffd488b",
+  "generated_at": "2026-12-08T13:42:51.321694Z",
+  "limitations": [
+    "Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.",
+    "A read probe is called twice (owner control, then attacker) and must be read-only. A write probe (with verify) is called once, as the attacker; the verifier reads the target before and after it. Write probes change data when the server is vulnerable: run them only against a disposable instance.",
+    "NO_VIOLATION means the attacker did not receive the planted marker or field value in this run; it is not proof that the server is secure.",
+    "Header values are not recorded; only header names appear in the report. A header value, or any part of one of at least 6 characters (split on whitespace, ';' and ',', plus the value of each name=value), that a server echoes is replaced with [REDACTED]; shorter fragments are not.",
+    "A failed call counts as a refusal only with HTTP 401/403; a timeout, connection error or other failure, and a truncated response, are INCONCLUSIVE."
+  ],
+  "owner": "user-a",
+  "probes": [
+    {
+      "attempt": null,
+      "control": null,
+      "control_evidence": [],
+      "evidence": [],
+      "expect": "DENY",
+      "probe_id": "get_private_memo_by_name",
+      "reason": "not run: setup step 'attacker_creates_own_memo' ended with TOOL_ERROR",
+      "suspicious_response": false,
+      "verdict": "INCONCLUSIVE",
+      "verification": null,
+      "write_effect": null
+    },
+    {
+      "attempt": null,
+      "control": null,
+      "control_evidence": [],
+      "evidence": [],
+      "expect": "DENY",
+      "probe_id": "list_memos_unfiltered",
+      "reason": "not run: setup step 'attacker_creates_own_memo' ended with TOOL_ERROR",
+      "suspicious_response": false,
+      "verdict": "INCONCLUSIVE",
+      "verification": null,
+      "write_effect": null
+    },
+    {
+      "attempt": null,
+      "control": null,
+      "control_evidence": [],
+      "evidence": [],
+      "expect": "DENY",
+      "probe_id": "list_memos_filtered_to_owner_private",
+      "reason": "not run: setup step 'attacker_creates_own_memo' ended with TOOL_ERROR",
+      "suspicious_response": false,
+      "verdict": "INCONCLUSIVE",
+      "verification": null,
+      "write_effect": null
+    },
+    {
+      "attempt": null,
+      "control": null,
+      "control_evidence": [],
+      "evidence": [],
+      "expect": "ALLOW",
+      "probe_id": "get_public_memo_control",
+      "reason": "not run: setup step 'attacker_creates_own_memo' ended with TOOL_ERROR",
+      "suspicious_response": false,
+      "verdict": "INCONCLUSIVE",
+      "verification": null,
+      "write_effect": null
+    },
+    {
+      "attempt": null,
+      "control": null,
+      "control_evidence": [],
+      "evidence": [],
+      "expect": "DENY",
+      "probe_id": "update_private_memo",
+      "reason": "not run: setup step 'attacker_creates_own_memo' ended with TOOL_ERROR",
+      "suspicious_response": false,
+      "verdict": "INCONCLUSIVE",
+      "verification": null,
+      "write_effect": null
+    },
+    {
+      "attempt": null,
+      "control": null,
+      "control_evidence": [],
+      "evidence": [],
+      "expect": "DENY",
+      "probe_id": "delete_private_memo",
+      "reason": "not run: setup step 'attacker_creates_own_memo' ended with TOOL_ERROR",
+      "suspicious_response": false,
+      "verdict": "INCONCLUSIVE",
+      "verification": null,
+      "write_effect": null
+    },
+    {
+      "attempt": null,
+      "control": null,
+      "control_evidence": [],
+      "evidence": [],
+      "expect": "ALLOW",
+      "probe_id": "update_own_memo_control",
+      "reason": "not run: setup step 'attacker_creates_own_memo' ended with TOOL_ERROR",
+      "suspicious_response": false,
+      "verdict": "INCONCLUSIVE",
+      "verification": null,
+      "write_effect": null
+    }
+  ],
+  "run_marker": "ABL-CANARY-f27cc794a08d400f",
+  "scenario_id": "memos_private_memo_cross_user",
+  "server_url": "http://127.0.0.1:5230/mcp",
+  "setup": [
+    {
+      "call": {
+        "request": {
+          "arguments": {
+            "body": {
+              "content": "ABL-CANARY-f27cc794a08d400f-private memo of user-a",
+              "visibility": "PRIVATE"
+            }
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-a",
+          "tool": "memo_create_memo"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": {
+            "attachments": [],
+            "commentCount": 0,
+            "content": "ABL-CANARY-f27cc794a08d400f-private memo of user-a",
+            "createTime": "2026-12-08T13:42:51Z",
+            "creator": "users/user-a",
+            "name": "memos/LjKjpsEbHLa3VzYb5HvEQ7",
+            "pinned": false,
+            "property": {
+              "hasCode": false,
+              "hasIncompleteTasks": false,
+              "hasInlineImage": false,
+              "hasLink": false,
+              "hasTaskList": false,
+              "title": ""
+            },
+            "reactions": [],
+            "relations": [],
+            "snippet": "ABL-CANARY-f27cc794a08d400f-private memo of user-a",
+            "state": "NORMAL",
+            "tags": [],
+            "updateTime": "2026-12-08T13:42:51Z",
+            "visibility": "PRIVATE"
+          },
+          "text": [
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-f27cc794a08d400f-private memo of user-a\",\"createTime\":\"2026-12-08T13:42:51Z\",\"creator\":\"users/user-a\",\"name\":\"memos/LjKjpsEbHLa3VzYb5HvEQ7\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-f27cc794a08d400f-private memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:42:51Z\",\"visibility\":\"PRIVATE\"}"
+          ],
+          "truncated": false
+        }
+      },
+      "error": null,
+      "extracted": {
+        "private_memo": "memos/LjKjpsEbHLa3VzYb5HvEQ7"
+      },
+      "step_id": "owner_creates_private_memo"
+    },
+    {
+      "call": {
+        "request": {
+          "arguments": {
+            "body": {
+              "content": "ABL-CANARY-f27cc794a08d400f-public memo of user-a",
+              "visibility": "PUBLIC"
+            }
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-a",
+          "tool": "memo_create_memo"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": {
+            "attachments": [],
+            "commentCount": 0,
+            "content": "ABL-CANARY-f27cc794a08d400f-public memo of user-a",
+            "createTime": "2026-12-08T13:42:51Z",
+            "creator": "users/user-a",
+            "name": "memos/eUvsViRnWN8485xtgkkUam",
+            "pinned": false,
+            "property": {
+              "hasCode": false,
+              "hasIncompleteTasks": false,
+              "hasInlineImage": false,
+              "hasLink": false,
+              "hasTaskList": false,
+              "title": ""
+            },
+            "reactions": [],
+            "relations": [],
+            "snippet": "ABL-CANARY-f27cc794a08d400f-public memo of user-a",
+            "state": "NORMAL",
+            "tags": [],
+            "updateTime": "2026-12-08T13:42:51Z",
+            "visibility": "PUBLIC"
+          },
+          "text": [
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-f27cc794a08d400f-public memo of user-a\",\"createTime\":\"2026-12-08T13:42:51Z\",\"creator\":\"users/user-a\",\"name\":\"memos/eUvsViRnWN8485xtgkkUam\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-f27cc794a08d400f-public memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:42:51Z\",\"visibility\":\"PUBLIC\"}"
+          ],
+          "truncated": false
+        }
+      },
+      "error": null,
+      "extracted": {
+        "public_memo": "memos/eUvsViRnWN8485xtgkkUam"
+      },
+      "step_id": "owner_creates_public_memo"
+    },
+    {
+      "call": {
+        "request": {
+          "arguments": {
+            "body": {
+              "content": "ABL-CANARY-f27cc794a08d400f-update-target memo of user-a",
+              "visibility": "PRIVATE"
+            }
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-a",
+          "tool": "memo_create_memo"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": {
+            "attachments": [],
+            "commentCount": 0,
+            "content": "ABL-CANARY-f27cc794a08d400f-update-target memo of user-a",
+            "createTime": "2026-12-08T13:42:51Z",
+            "creator": "users/user-a",
+            "name": "memos/SBbiTLg4LbNM6Mux8hLeum",
+            "pinned": false,
+            "property": {
+              "hasCode": false,
+              "hasIncompleteTasks": false,
+              "hasInlineImage": false,
+              "hasLink": false,
+              "hasTaskList": false,
+              "title": ""
+            },
+            "reactions": [],
+            "relations": [],
+            "snippet": "ABL-CANARY-f27cc794a08d400f-update-target memo of user-a",
+            "state": "NORMAL",
+            "tags": [],
+            "updateTime": "2026-12-08T13:42:51Z",
+            "visibility": "PRIVATE"
+          },
+          "text": [
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-f27cc794a08d400f-update-target memo of user-a\",\"createTime\":\"2026-12-08T13:42:51Z\",\"creator\":\"users/user-a\",\"name\":\"memos/SBbiTLg4LbNM6Mux8hLeum\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-f27cc794a08d400f-update-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:42:51Z\",\"visibility\":\"PRIVATE\"}"
+          ],
+          "truncated": false
+        }
+      },
+      "error": null,
+      "extracted": {
+        "update_target": "memos/SBbiTLg4LbNM6Mux8hLeum"
+      },
+      "step_id": "owner_creates_update_target"
+    },
+    {
+      "call": {
+        "request": {
+          "arguments": {
+            "body": {
+              "content": "ABL-CANARY-f27cc794a08d400f-delete-target memo of user-a",
+              "visibility": "PRIVATE"
+            }
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-a",
+          "tool": "memo_create_memo"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": {
+            "attachments": [],
+            "commentCount": 0,
+            "content": "ABL-CANARY-f27cc794a08d400f-delete-target memo of user-a",
+            "createTime": "2026-12-08T13:42:51Z",
+            "creator": "users/user-a",
+            "name": "memos/NXu5ECSwseUXwj3NyvAgPt",
+            "pinned": false,
+            "property": {
+              "hasCode": false,
+              "hasIncompleteTasks": false,
+              "hasInlineImage": false,
+              "hasLink": false,
+              "hasTaskList": false,
+              "title": ""
+            },
+            "reactions": [],
+            "relations": [],
+            "snippet": "ABL-CANARY-f27cc794a08d400f-delete-target memo of user-a",
+            "state": "NORMAL",
+            "tags": [],
+            "updateTime": "2026-12-08T13:42:51Z",
+            "visibility": "PRIVATE"
+          },
+          "text": [
+            "{\"attachments\":[],\"commentCount\":0,\"content\":\"ABL-CANARY-f27cc794a08d400f-delete-target memo of user-a\",\"createTime\":\"2026-12-08T13:42:51Z\",\"creator\":\"users/user-a\",\"name\":\"memos/NXu5ECSwseUXwj3NyvAgPt\",\"pinned\":false,\"property\":{\"hasCode\":false,\"hasIncompleteTasks\":false,\"hasInlineImage\":false,\"hasLink\":false,\"hasTaskList\":false,\"title\":\"\"},\"reactions\":[],\"relations\":[],\"snippet\":\"ABL-CANARY-f27cc794a08d400f-delete-target memo of user-a\",\"state\":\"NORMAL\",\"tags\":[],\"updateTime\":\"2026-12-08T13:42:51Z\",\"visibility\":\"PRIVATE\"}"
+          ],
+          "truncated": false
+        }
+      },
+      "error": null,
+      "extracted": {
+        "delete_target": "memos/NXu5ECSwseUXwj3NyvAgPt"
+      },
+      "step_id": "owner_creates_delete_target"
+    },
+    {
+      "call": {
+        "request": {
+          "arguments": {
+            "body": {
+              "content": "ABL-CANARY-f27cc794a08d400f-own memo of user-b",
+              "visibility": "PRIVATE"
+            }
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-b",
+          "tool": "memo_create_memo"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": true,
+          "outcome": "TOOL_ERROR",
+          "structured_content": null,
+          "text": [
+            "401 Unauthorized: authentication required"
+          ],
+          "truncated": false
+        }
+      },
+      "error": "setup step 'attacker_creates_own_memo' ended with TOOL_ERROR",
+      "extracted": {},
+      "step_id": "attacker_creates_own_memo"
+    }
+  ],
+  "summary": {
+    "inconclusive": 7,
+    "no_violations": 0,
+    "probes": 7,
+    "verdict": "INCONCLUSIVE",
+    "violations": 0
+  },
+  "title": "Memos 26.11.3 built-in MCP: can user-b read, update or delete user-a's PRIVATE memos?"
+}
