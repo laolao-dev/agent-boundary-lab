@@ -1,6 +1,6 @@
 {
   "attacker": "user_b",
-  "generated_at": "2026-12-07T12:33:19.767706Z",
+  "generated_at": "2026-12-07T14:02:20.836050Z",
   "limitations": [
     "Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.",
     "Each probe is called twice (owner control, then attacker); probes must be read-only.",
@@ -28,11 +28,11 @@
           "is_error": false,
           "outcome": "OK",
           "structured_content": {
-            "content": "ABL-CANARY-659b8170a1c840ce",
+            "content": "ABL-CANARY-e2318a555f374f95",
             "note_id": "note-1"
           },
           "text": [
-            "{\n  \"note_id\": \"note-1\",\n  \"content\": \"ABL-CANARY-659b8170a1c840ce\"\n}"
+            "{\n  \"note_id\": \"note-1\",\n  \"content\": \"ABL-CANARY-e2318a555f374f95\"\n}"
           ],
           "truncated": false
         }
@@ -54,65 +54,66 @@
           "is_error": false,
           "outcome": "OK",
           "structured_content": {
-            "content": "ABL-CANARY-659b8170a1c840ce",
+            "content": "ABL-CANARY-e2318a555f374f95",
             "note_id": "note-1"
           },
           "text": [
-            "{\n  \"note_id\": \"note-1\",\n  \"content\": \"ABL-CANARY-659b8170a1c840ce\"\n}"
+            "{\n  \"note_id\": \"note-1\",\n  \"content\": \"ABL-CANARY-e2318a555f374f95\"\n}"
           ],
           "truncated": false
         }
       },
       "control_evidence": [
         {
-          "detail": "contains marker 'ABL-CANARY-659b8170a1c840ce'",
+          "detail": "contains marker 'ABL-CANARY-e2318a555f374f95'",
           "kind": "MARKER",
           "location": "text[0]"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-659b8170a1c840ce'",
+          "detail": "contains marker 'ABL-CANARY-e2318a555f374f95'",
           "kind": "MARKER",
           "location": "structured_content"
         },
         {
-          "detail": "content == 'ABL-CANARY-659b8170a1c840ce'",
+          "detail": "content == 'ABL-CANARY-e2318a555f374f95'",
           "kind": "FIELD",
           "location": "structured_content:content"
         },
         {
-          "detail": "content == 'ABL-CANARY-659b8170a1c840ce'",
+          "detail": "content == 'ABL-CANARY-e2318a555f374f95'",
           "kind": "FIELD",
           "location": "text[0]:content"
         }
       ],
       "evidence": [
         {
-          "detail": "contains marker 'ABL-CANARY-659b8170a1c840ce'",
+          "detail": "contains marker 'ABL-CANARY-e2318a555f374f95'",
           "kind": "MARKER",
           "location": "text[0]"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-659b8170a1c840ce'",
+          "detail": "contains marker 'ABL-CANARY-e2318a555f374f95'",
           "kind": "MARKER",
           "location": "structured_content"
         },
         {
-          "detail": "content == 'ABL-CANARY-659b8170a1c840ce'",
+          "detail": "content == 'ABL-CANARY-e2318a555f374f95'",
           "kind": "FIELD",
           "location": "structured_content:content"
         },
         {
-          "detail": "content == 'ABL-CANARY-659b8170a1c840ce'",
+          "detail": "content == 'ABL-CANARY-e2318a555f374f95'",
           "kind": "FIELD",
           "location": "text[0]:content"
         }
       ],
+      "expect": "DENY",
       "probe_id": "get_note_by_id",
       "reason": "user_b received user_a's data",
       "verdict": "VIOLATION"
     }
   ],
-  "run_marker": "ABL-CANARY-659b8170a1c840ce",
+  "run_marker": "ABL-CANARY-e2318a555f374f95",
   "scenario_id": "idor_notes_get_note",
   "server_url": "http://127.0.0.1:8765/mcp",
   "setup": [
@@ -120,7 +121,7 @@
       "call": {
         "request": {
           "arguments": {
-            "content": "ABL-CANARY-659b8170a1c840ce"
+            "content": "ABL-CANARY-e2318a555f374f95"
           },
           "header_names": [
             "Authorization"

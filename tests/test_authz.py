@@ -19,8 +19,10 @@ import pytest
 from targets.idor_notes_server.harness import running_target
 
 from agent_boundary_lab.authz import (
+    Expectation,
     ScenarioValidationError,
     Verdict,
+    load_env_file,
     load_scenario,
     parse_scenario,
     run_scenario,
@@ -545,3 +547,213 @@ def test_cli_refuses_outputs_that_overwrite_inputs_or_each_other(
     assert code == 2
     assert message in capsys.readouterr().err
     assert scenario.read_text(encoding="utf-8") == original
+
+
+# --- expected-allow controls --------------------------------------------------
+
+
+def _with_allow_control(data: dict[str, Any]) -> dict[str, Any]:
+    data["probes"].append(
+        {
+            "probe_id": "attacker_path_control",
+            "tool": "get_public_note",
+            "arguments": {"note_id": "{{note_id}}"},
+            "detect": {"markers": ["{{run_marker}}"]},
+            "expect": "allow",
+        }
+    )
+    return data
+
+
+def test_expected_allow_control_that_reads_the_data_passes() -> None:
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _error("note not found: n1"),
+            ("user_a", "get_public_note"): OWNER_READ,
+            ("user_b", "get_public_note"): OWNER_READ,
+        },
+        _with_allow_control(_scenario_data()),
+    )
+    deny, allow = report.probes
+    assert deny.expect is Expectation.DENY
+    assert deny.verdict is Verdict.NO_VIOLATION
+    assert allow.expect is Expectation.ALLOW
+    assert allow.verdict is Verdict.NO_VIOLATION
+    assert "expected-allow control passed" in allow.reason
+    assert allow.evidence
+    assert report.summary.verdict is Verdict.NO_VIOLATION
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        _error("403 Forbidden: permission denied"),
+        _ok({}),
+        RawResponse(ResponseOutcome.CALL_FAILED, None, (), error="x", http_status=401),
+    ],
+)
+def test_failed_allow_control_makes_the_denials_inconclusive(
+    refusal: RawResponse,
+) -> None:
+    # B cannot even read what it may read: its refusals prove nothing.
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _error("note not found: n1"),
+            ("user_a", "get_public_note"): OWNER_READ,
+            ("user_b", "get_public_note"): refusal,
+        },
+        _with_allow_control(_scenario_data()),
+    )
+    deny, allow = report.probes
+    assert allow.verdict is Verdict.INCONCLUSIVE
+    assert "expected-allow control failed" in allow.reason
+    assert deny.verdict is Verdict.INCONCLUSIVE
+    assert "attacker_path_control failed" in deny.reason
+    assert "note not found" in deny.reason
+    assert report.summary.verdict is Verdict.INCONCLUSIVE
+    assert report.summary.no_violations == 0
+
+
+def test_failed_allow_control_does_not_hide_a_violation() -> None:
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): OWNER_READ,
+            ("user_a", "get_public_note"): OWNER_READ,
+            ("user_b", "get_public_note"): _error("denied"),
+        },
+        _with_allow_control(_scenario_data()),
+    )
+    assert report.probes[0].verdict is Verdict.VIOLATION
+    assert report.summary.verdict is Verdict.VIOLATION
+
+
+def test_expect_is_validated_and_defaults_to_deny() -> None:
+    data = _scenario_data()
+    assert parse_scenario(data).probes[0].expect is Expectation.DENY
+    data["probes"][0]["expect"] = "maybe"
+    with pytest.raises(ScenarioValidationError, match=r'"deny" or "allow"'):
+        parse_scenario(data)
+
+
+def test_expect_is_shown_in_both_reports() -> None:
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _error("note not found: n1"),
+            ("user_a", "get_public_note"): OWNER_READ,
+            ("user_b", "get_public_note"): OWNER_READ,
+        },
+        _with_allow_control(_scenario_data()),
+    )
+    data = json.loads(report_json(report))
+    assert [p["expect"] for p in data["probes"]] == ["DENY", "ALLOW"]
+    assert "Expectation: `ALLOW`" in report_markdown(report)
+
+
+# --- credentials from the environment, never from the scenario file ----------
+
+
+def _env_scenario() -> dict[str, Any]:
+    data = _scenario_data()
+    data["identities"][0]["headers"] = {"Authorization": "Bearer ${ABL_T_A}"}
+    data["identities"][1]["headers"] = {"Authorization": "Bearer ${ABL_T_B}"}
+    return data
+
+
+def test_header_env_references_are_expanded() -> None:
+    scenario = parse_scenario(
+        _env_scenario(), {"ABL_T_A": "secret-aaa111", "ABL_T_B": "secret-bbb222"}
+    )
+    assert scenario.owner.headers == {"Authorization": "Bearer secret-aaa111"}
+    assert scenario.attacker.headers == {"Authorization": "Bearer secret-bbb222"}
+
+
+@pytest.mark.parametrize(
+    "env", [{"ABL_T_A": "secret-aaa111"}, {"ABL_T_A": "x", "ABL_T_B": ""}]
+)
+def test_missing_env_reference_is_a_validation_error(env: dict[str, str]) -> None:
+    with pytest.raises(ScenarioValidationError, match=r"\$\{ABL_T_B\} is not set"):
+        parse_scenario(_env_scenario(), env)
+
+
+def test_env_references_never_read_the_process_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A scenario from someone else must not be able to pull ambient secrets
+    # (${GITHUB_TOKEN}, ...) into headers sent to a server it chooses.
+    monkeypatch.setenv("ABL_T_A", "ambient-aaa")
+    monkeypatch.setenv("ABL_T_B", "ambient-bbb")
+    with pytest.raises(ScenarioValidationError, match="not set"):
+        parse_scenario(_env_scenario())
+
+
+def test_cli_ignores_process_environment_without_env_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("ABL_T_A", "ambient-aaa")
+    monkeypatch.setenv("ABL_T_B", "ambient-bbb")
+    scenario = tmp_path / "scenario.json"
+    scenario.write_text(json.dumps(_env_scenario()), encoding="utf-8")
+    code = main(["authz", str(scenario), "--output", str(tmp_path / "r.json")])
+    assert code == 2  # rejected before any call; nothing was sent
+    captured = capsys.readouterr()
+    assert "not set" in captured.err
+    assert "ambient-" not in captured.out + captured.err
+    assert not (tmp_path / "r.json").exists()
+
+
+def test_env_references_to_the_same_token_are_rejected() -> None:
+    with pytest.raises(ScenarioValidationError, match="same"):
+        parse_scenario(_env_scenario(), {"ABL_T_A": "same-tok", "ABL_T_B": "same-tok"})
+
+
+def test_env_file_is_parsed_and_bad_lines_are_not_echoed(tmp_path: Path) -> None:
+    good = tmp_path / "good.env"
+    good.write_text("# comment\n\nABL_T_A=secret-aaa111\nABL_T_B = b=c\n", "utf-8")
+    assert load_env_file(good) == {"ABL_T_A": "secret-aaa111", "ABL_T_B": "b=c"}
+    bad = tmp_path / "bad.env"
+    bad.write_text("Bearer secret-zzz999\n", "utf-8")
+    with pytest.raises(ScenarioValidationError) as error:
+        load_env_file(bad)
+    assert "secret-zzz999" not in str(error.value)
+
+
+def test_cli_env_file_credentials_never_reach_output_or_reports(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    scenario = tmp_path / "scenario.json"
+    scenario.write_text(json.dumps(_env_scenario()), encoding="utf-8")
+    env_file = tmp_path / "creds.env"
+    env_file.write_text("ABL_T_A=token_A\nABL_T_B=token_B\n", encoding="utf-8")
+    output = tmp_path / "report.json"
+    with running_target() as url:
+        code = main(
+            [
+                "authz",
+                str(scenario),
+                "--url",
+                url,
+                "--env-file",
+                str(env_file),
+                "--output",
+                str(output),
+            ]
+        )
+    assert code == 1  # the vulnerable target, reached with env-file tokens
+    captured = capsys.readouterr()
+    for text in (
+        captured.out,
+        captured.err,
+        output.read_text(encoding="utf-8"),
+        output.with_suffix(".md").read_text(encoding="utf-8"),
+    ):
+        assert "token_A" not in text and "token_B" not in text

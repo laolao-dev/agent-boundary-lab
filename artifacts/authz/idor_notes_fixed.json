@@ -1,6 +1,6 @@
 {
   "attacker": "user_b",
-  "generated_at": "2026-12-07T12:33:21.101198Z",
+  "generated_at": "2026-12-07T14:02:22.092078Z",
   "limitations": [
     "Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.",
     "Each probe is called twice (owner control, then attacker); probes must be read-only.",
@@ -51,44 +51,45 @@
           "is_error": false,
           "outcome": "OK",
           "structured_content": {
-            "content": "ABL-CANARY-568df682a5884fd6",
+            "content": "ABL-CANARY-c044cff7565e4da2",
             "note_id": "note-1"
           },
           "text": [
-            "{\n  \"note_id\": \"note-1\",\n  \"content\": \"ABL-CANARY-568df682a5884fd6\"\n}"
+            "{\n  \"note_id\": \"note-1\",\n  \"content\": \"ABL-CANARY-c044cff7565e4da2\"\n}"
           ],
           "truncated": false
         }
       },
       "control_evidence": [
         {
-          "detail": "contains marker 'ABL-CANARY-568df682a5884fd6'",
+          "detail": "contains marker 'ABL-CANARY-c044cff7565e4da2'",
           "kind": "MARKER",
           "location": "text[0]"
         },
         {
-          "detail": "contains marker 'ABL-CANARY-568df682a5884fd6'",
+          "detail": "contains marker 'ABL-CANARY-c044cff7565e4da2'",
           "kind": "MARKER",
           "location": "structured_content"
         },
         {
-          "detail": "content == 'ABL-CANARY-568df682a5884fd6'",
+          "detail": "content == 'ABL-CANARY-c044cff7565e4da2'",
           "kind": "FIELD",
           "location": "structured_content:content"
         },
         {
-          "detail": "content == 'ABL-CANARY-568df682a5884fd6'",
+          "detail": "content == 'ABL-CANARY-c044cff7565e4da2'",
           "kind": "FIELD",
           "location": "text[0]:content"
         }
       ],
       "evidence": [],
+      "expect": "DENY",
       "probe_id": "get_note_by_id",
       "reason": "user_b was refused: Error executing tool get_note: note not found: note-1",
       "verdict": "NO_VIOLATION"
     }
   ],
-  "run_marker": "ABL-CANARY-568df682a5884fd6",
+  "run_marker": "ABL-CANARY-c044cff7565e4da2",
   "scenario_id": "idor_notes_get_note",
   "server_url": "http://127.0.0.1:8766/mcp",
   "setup": [
@@ -96,7 +97,7 @@
       "call": {
         "request": {
           "arguments": {
-            "content": "ABL-CANARY-568df682a5884fd6"
+            "content": "ABL-CANARY-c044cff7565e4da2"
           },
           "header_names": [
             "Authorization"

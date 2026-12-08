@@ -15,6 +15,7 @@ from agent_boundary_lab.assurance.verifier import verify_workflow
 from agent_boundary_lab.authz import (
     ScenarioValidationError,
     Verdict,
+    load_env_file,
     load_scenario,
     report_json,
     report_markdown,
@@ -66,12 +67,24 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     authz.add_argument("--url", help="override the scenario's server URL")
+    authz.add_argument(
+        "--env-file",
+        type=Path,
+        help=(
+            "KEY=VALUE file for ${KEY} references in header values (e.g. "
+            "credentials kept out of the scenario); values are never printed"
+        ),
+    )
     return parser
 
 
-def _authz(scenario_path: Path, output: Path, url: str | None) -> int:
+def _authz(
+    scenario_path: Path, output: Path, url: str | None, env_file: Path | None = None
+) -> int:
     try:
-        scenario = load_scenario(scenario_path)
+        # Only the explicit --env-file feeds ${NAME}; never os.environ.
+        env = load_env_file(env_file) if env_file is not None else {}
+        scenario = load_scenario(scenario_path, env)
     except ScenarioValidationError as error:
         print(f"SCENARIO_VALIDATION_ERROR: {error}", file=sys.stderr)
         return 2
@@ -112,7 +125,10 @@ def _authz(scenario_path: Path, output: Path, url: str | None) -> int:
         f"no_violations={summary.no_violations} inconclusive={summary.inconclusive}"
     )
     for probe in report.probes:
-        print(f"probe {probe.probe_id}: {probe.verdict.value}: {probe.reason}")
+        print(
+            f"probe {probe.probe_id} [expect={probe.expect.value}]: "
+            f"{probe.verdict.value}: {probe.reason}"
+        )
     print(f"report={output}")
     print(f"markdown={markdown}")
     return 0 if summary.verdict is Verdict.NO_VIOLATION else 1
@@ -162,7 +178,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return a process exit code."""
     args = _parser().parse_args(argv)
     if args.command == "authz":
-        return _authz(args.scenario, args.output, args.url)
+        return _authz(args.scenario, args.output, args.url, args.env_file)
     if args.command == "import":
         if args.import_format == "langsmith":
             return _import_langsmith(args.input, args.output)

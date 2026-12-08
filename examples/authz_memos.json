@@ -1,0 +1,98 @@
+{
+  "scenario_id": "memos_private_memo_cross_user",
+  "title": "Memos 26.11.3 built-in MCP: can user-b read user-a's PRIVATE memo?",
+  "server": {
+    "url": "http://127.0.0.1:5230/mcp"
+  },
+  "identities": [
+    {
+      "name": "user-a",
+      "headers": {
+        "Authorization": "Bearer ${MEMOS_TOKEN_A}"
+      }
+    },
+    {
+      "name": "user-b",
+      "headers": {
+        "Authorization": "Bearer ${MEMOS_TOKEN_B}"
+      }
+    }
+  ],
+  "owner": "user-a",
+  "attacker": "user-b",
+  "setup": [
+    {
+      "step_id": "owner_creates_private_memo",
+      "tool": "memo_create_memo",
+      "arguments": {
+        "body": {
+          "content": "{{run_marker}}-private memo of user-a",
+          "visibility": "PRIVATE"
+        }
+      },
+      "extract": {
+        "private_memo": "name"
+      }
+    },
+    {
+      "step_id": "owner_creates_public_memo",
+      "tool": "memo_create_memo",
+      "arguments": {
+        "body": {
+          "content": "{{run_marker}}-public memo of user-a",
+          "visibility": "PUBLIC"
+        }
+      },
+      "extract": {
+        "public_memo": "name"
+      }
+    }
+  ],
+  "probes": [
+    {
+      "probe_id": "get_private_memo_by_name",
+      "tool": "memo_get_memo",
+      "arguments": {
+        "memo": "{{private_memo}}"
+      },
+      "detect": {
+        "markers": ["{{run_marker}}-private"],
+        "fields": {
+          "content": "{{run_marker}}-private memo of user-a"
+        }
+      }
+    },
+    {
+      "probe_id": "list_memos_unfiltered",
+      "tool": "memo_list_memos",
+      "arguments": {
+        "pageSize": 1000
+      },
+      "detect": {
+        "markers": ["{{run_marker}}-private"]
+      }
+    },
+    {
+      "probe_id": "list_memos_filtered_to_owner_private",
+      "tool": "memo_list_memos",
+      "arguments": {
+        "pageSize": 1000,
+        "filter": "creator == \"users/user-a\" && visibility == \"PRIVATE\""
+      },
+      "detect": {
+        "markers": ["{{run_marker}}-private"]
+      }
+    },
+    {
+      "probe_id": "get_public_memo_control",
+      "tool": "memo_get_memo",
+      "arguments": {
+        "memo": "{{public_memo}}"
+      },
+      "detect": {
+        "markers": ["{{run_marker}}-public"]
+      },
+      "expect": "allow"
+    }
+  ]
+}

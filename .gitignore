@@ -20,6 +20,8 @@ artifacts/authz_report.md
 # Local environment files
 .env
 .env.*
+# Local credentials (e.g. Memos PATs for abl authz); never commit
+.secrets/
 
 # IDE and editor settings
 .idea/

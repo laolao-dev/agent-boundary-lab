@@ -96,6 +96,13 @@ def report_markdown(report: AuthzReport) -> str:
         lines += [
             f"### {probe.probe_id}: {probe.verdict.value}",
             "",
+            f"Expectation: `{probe.expect.value}` "
+            + (
+                "(attacker must not see the owner's data)"
+                if probe.expect.value == "DENY"
+                else "(control: attacker is allowed to see this data)"
+            ),
+            "",
             f"Reason: {probe.reason}",
             "",
         ]
@@ -104,7 +111,15 @@ def report_markdown(report: AuthzReport) -> str:
         lines += _evidence(probe.control_evidence)
         lines.append("")
         lines += _call("Probe (attacker)", probe.attempt)
-        lines += ["Evidence of owner data in the attacker's response:", ""]
+        lines += [
+            "Evidence of owner data in the attacker's response"
+            + (
+                " (expected for an ALLOW control):"
+                if probe.expect.value == "ALLOW"
+                else ":"
+            ),
+            "",
+        ]
         lines += _evidence(probe.evidence)
         lines.append("")
     lines += ["## Limitations", ""]

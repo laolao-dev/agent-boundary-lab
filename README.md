@@ -127,6 +127,11 @@ not a pass. It is validated
 against a deliberately vulnerable local fixture and its `--fixed` negative
 control (`targets/idor_notes_server`); see [CLI](docs/cli.md). A
 `NO_VIOLATION` covers only the declared tools, arguments and identities.
+Probes can also be expected-allow controls (the attacker reading data it is
+entitled to), and credentials can come from `${ENV}` references. First real
+target: a local, pinned Memos 26.11.3 instance with its built-in MCP server;
+two fresh-container runs found no cross-user read of a PRIVATE memo in the
+probed tools (`artifacts/authz/memos/`, with the untested scope).
 
 ## Product boundary and limitations
 
