@@ -92,4 +92,4 @@ setup 阶段另外建了三条 PRIVATE 备忘录，每个写 probe 用自己单�
 
 ## 怎么复现
 
-见 `targets/memos/README.md`：起全新容器，运行 `uv run python -m targets.memos.provision`，再运行 `uv run abl authz examples/authz_memos.json --env-file .secrets/memos.env --output ...`。写操作 probe 会在有漏洞的服务上真的改数据，只对可以随时销毁的本机实例跑。
+见 `targets/memos/README.md`：起全新容器，运行 `uv run python -m targets.memos.provision`，再运行 `uv run abl authz examples/authz_memos.json --env-file .secrets/memos.env`（报告写到已 gitignore 的默认位置 `artifacts/authz_report.json`，不要用 `--output` 写进本目录，这里是保留的证据）。写操作 probe 会在有漏洞的服务上真的改数据，只对可以随时销毁的本机实例跑。

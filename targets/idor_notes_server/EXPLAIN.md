@@ -277,12 +277,12 @@ uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8765/mcp 
 - `_mapping` / `_list` / `_string` / `_only_keys`：基础校验；出现不认识的字段也会报错，防止拼错字段名后被悄悄忽略。
 - `template_vars()`、`render()`（第 76–99 行）：找出和替换 `{{变量}}`。细节：如果整个字符串就是一个占位符（比如 `"{{note_id}}"`），替换后保留原来的类型（数字还是数字）；嵌在文字中间的就转成字符串。
 - `_setup_step()`（第 145 行起）：校验一个 setup 步骤。它维护一个 `known` 集合，记着"到这一步为止已经定义了哪些变量"。参数里用到没定义的变量，**在发任何请求之前**就报错。
-- `_probe()`（第 198 行起）：校验 probe；`detect` 至少要有一个 marker 或 field，否则这个 probe 根本判断不了越权。
-- `parse_scenario()`（第 283 行起）：整体校验：
+- `_probe()`（第 209 行起）：校验 probe；`detect` 至少要有一个 marker 或 field，否则这个 probe 根本判断不了越权。
+- `parse_scenario()`（第 301 行起）：整体校验：
   - URL 必须是 http(s)；
   - 正好两个身份，名字不重复；
   - owner 和 attacker 必须是两个**不同的**已声明身份；
-  - 两个身份不能发送同一份凭证（`_shared_credentials()`，第 265 行起）：请求头完全相同，或者 `Authorization` / `Proxy-Authorization` / `Cookie` 的值相同，都直接报错。比较前先规范化（`_credential()`，第 193 行）：去掉首尾空白，认证方案名不分大小写，`bearer x` 和 `Bearer x` 算同一份。否则只是给同一个服务端身份起了两个名字，A 合法地读自己的数据，会被误报成越权；
+  - 两个身份不能发送同一份凭证（`_shared_credentials()`，第 283 行起）：请求头完全相同，或者 `Authorization` / `Proxy-Authorization` / `Cookie` 的值相同，都直接报错。比较前先规范化（`_credential()`，第 193 行）：去掉首尾空白，认证方案名不分大小写，`bearer x` 和 `Bearer x` 算同一份。否则只是给同一个服务端身份起了两个名字，A 合法地读自己的数据，会被误报成越权；
   - 至少一个 probe；
   - 步骤 id 不重复。
 
@@ -300,7 +300,7 @@ uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8765/mcp 
 
 要替换的值由 `_secret_parts()` 算出：整串，加上按空白、`;`、`,` 拆开的每一段，以及每个 `name=value` 里的 value。比如 `Cookie: sid=abc123; theme=dark` 里的 `abc123` 被单独回显也能认出来。少于 6 个字符的片段和 `Bearer` 这类方案名不处理，这一点写进了报告的局限性。
 
-脱敏发生在判定之前，所以要比对的 marker 和字段值也按同样规则脱敏后再比（第 612–615 行）。否则 A 的某个字段恰好含有认证头的值时，返回里已经是 `[REDACTED]`，期望值还是原文，就会漏报。
+脱敏发生在判定之前，所以要比对的 marker 和字段值也按同样规则脱敏后再比（第 649–652 行）。否则 A 的某个字段恰好含有认证头的值时，返回里已经是 `[REDACTED]`，期望值还是原文，就会漏报。
 
 **`_payload()`、`_payloads()`、`_lookup()`（第 221–255 行）**：`_payloads()` 列出返回的所有 JSON 形态：结构化内容，以及每一段能解析成 JSON 的文本。`_lookup()` 按点号路径找字段，找不到时返回一个专用的"缺失"标记 `_MISSING`，不和 `None` 混在一起。setup 提取变量时用 `_payload()`，取第一个形态（优先结构化内容）。
 
@@ -313,24 +313,24 @@ uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8765/mcp 
 
 **`_request()`（第 298–309 行）**：生成请求记录，只保留认证头的名字，参数先脱敏。
 
-**`_run_probe()`（第 335–351 行）和 `_judge_probe()`（第 586–728 行）：一个 probe 过三道关**
+**`_run_probe()`（第 335–351 行）和 `_judge_probe()`（第 623–765 行）：一个 probe 过三道关**
 `_run_probe()` 只是外面一层，负责把结果脱敏；判定都在 `_judge_probe()` 里。
-1. **回显检查（第 600–610 行）**：如果某个检测值（marker，或者 `fields` 里要比对的值）本身就出现在 B 要发出的请求里的任何一个值（或键）里，判 `INCONCLUSIVE`，根本不发请求。原因是服务端经常把参数原样写进报错或返回，比如 `note not found: <你传的东西>`。这时 B 的返回里"出现了这个值"，只是因为 B 自己发了它，不能当成越权的证据。比较用的是参数的原始值（`_argument_values()`），不是序列化后的 JSON，所以值里有引号或换行也不会因为转义而漏掉。
-2. **正向对照（第 630–643 行）**：先让 **A 自己**用完全相同的参数调一次，必须能在返回里认出自己的数据。认不出来（比如工具名写错、路径写错、服务挂了、A 自己都没权限），判 `INCONCLUSIVE`，也不再让 B 去试。不然 B 被拒绝的时候，你分不清是"服务端挡住了 B"，还是"这个 probe 谁来调都拿不到数据"。
-3. **攻击（第 645–728 行）**：B 用同样的参数调一次，再跑一次 `_detect`。
+1. **回显检查（第 637–647 行）**：如果某个检测值（marker，或者 `fields` 里要比对的值）本身就出现在 B 要发出的请求里的任何一个值（或键）里，判 `INCONCLUSIVE`，根本不发请求。原因是服务端经常把参数原样写进报错或返回，比如 `note not found: <你传的东西>`。这时 B 的返回里"出现了这个值"，只是因为 B 自己发了它，不能当成越权的证据。比较用的是参数的原始值（`_argument_values()`），不是序列化后的 JSON，所以值里有引号或换行也不会因为转义而漏掉。
+2. **正向对照（第 667–680 行）**：先让 **A 自己**用完全相同的参数调一次，必须能在返回里认出自己的数据。认不出来（比如工具名写错、路径写错、服务挂了、A 自己都没权限），判 `INCONCLUSIVE`，也不再让 B 去试。不然 B 被拒绝的时候，你分不清是"服务端挡住了 B"，还是"这个 probe 谁来调都拿不到数据"。
+3. **攻击（第 682–765 行）**：B 用同样的参数调一次，再跑一次 `_detect`。
    - 命中任何一条证据，判 `VIOLATION`。如果数据是从报错或失败调用的错误信息里漏出来的，原因里会特意注明。
    - 没命中，但返回被截断过：判 `INCONCLUSIVE`。截掉的部分没搜过，不能说里面没有。
    - 没命中，调用失败（`CALL_FAILED`）：只有最近一次 POST 是 HTTP 401/403 才算"被拒绝"，判 `NO_VIOLATION`；超时、连不上、5xx、协议错误都判 `INCONCLUSIVE`。这些情况说明 B 的请求根本没被正常处理，不能当成服务端挡住了 B。
    - 没命中，工具报错（`TOOL_ERROR`）：判 `NO_VIOLATION`，原因里附上服务端原话。
    - 没命中，正常返回：判 `NO_VIOLATION`，比如返回空。
 
-**`_run_setup()`（第 731–758 行）**：依次执行 setup 步骤（默认以 A 身份，写了 `"as": "attacker"` 的步骤以 B 身份，见 10.3 节），提取变量。任何一步失败，或者提取不到字段，就停下并返回错误。
+**`_run_setup()`（第 768–795 行）**：依次执行 setup 步骤（默认以 A 身份，写了 `"as": "attacker"` 的步骤以 B 身份，见 10.3 节），提取变量。任何一步失败，或者提取不到字段，就停下并返回错误。
 
-**`run_scenario()`（第 799 行起）：总流程**
+**`run_scenario()`（第 836 行起）：总流程**
 1. 生成本次的 `run_marker`，算出要脱敏的值，把 caller 包上 `_redacting()`。
 2. 跑 setup。setup 失败时，所有 probe 记成 `INCONCLUSIVE`（`not run: ...`），**不会**记成"未越权"。连 A 的数据都没放进去，B 读不到是理所当然的，说明不了任何事。
-3. 逐个跑 probe，然后用 `_apply_allow_controls()`（第 761–785 行）处理"预期允许"的对照，见第 10 节。
-4. 汇总（第 838 行起）：有任何 `VIOLATION`，整体就是 `VIOLATION`；否则有任何 `INCONCLUSIVE`，整体就是 `INCONCLUSIVE`；全部干净才是 `NO_VIOLATION`。
+3. 逐个跑 probe，然后用 `_apply_allow_controls()`（第 798–822 行）处理"预期允许"的对照，见第 10 节。
+4. 汇总（第 875 行起）：有任何 `VIOLATION`，整体就是 `VIOLATION`；否则有任何 `INCONCLUSIVE`，整体就是 `INCONCLUSIVE`；全部干净才是 `NO_VIOLATION`。
 
 `caller` 参数是一个"缝"：真跑时用 `mcp_caller`，单元测试时换成假的 caller，不用起服务就能把每条判定规则测一遍。
 
@@ -472,7 +472,7 @@ owner 对照照样拿到了自己的数据，四条证据都在，说明这个 p
 ### 10.1 `"expect": "allow"`：攻击方这条路是通的
 8.4 节的正向对照证明的是"A 能读到自己的数据"，它管不到 B 那一边。B 被拒绝，也可能只是 B 的 token 坏了、过期了，或者调用路径根本不通。在 Memos 上就是这样：token 无效时，服务端在**工具层**返回 `401 Unauthorized`（`TOOL_ERROR`），HTTP 层不报错。按原来的规则，这会被算成"B 被拒绝"，判 `NO_VIOLATION`。
 
-所以 probe 现在可以写 `"expect": "allow"`，表示这份数据 B **本来就有权读**（比如 A 的 PUBLIC 备忘录）。判定规则（`_judge_probe()` 第 652 行起，`_apply_allow_controls()` 第 761–785 行）：
+所以 probe 现在可以写 `"expect": "allow"`，表示这份数据 B **本来就有权读**（比如 A 的 PUBLIC 备忘录）。判定规则（`_judge_probe()` 第 689 行起，`_apply_allow_controls()` 第 798–822 行）：
 
 - B 读到了：这个对照通过，判 `NO_VIOLATION`，原因写明"expected-allow control passed"。
 - B 没读到（被拒、报错、返回空、调用失败、被截断）：这个对照判 `INCONCLUSIVE`。同一次运行里，所有 DENY probe 的 `NO_VIOLATION` 也降级为 `INCONCLUSIVE`，原因里保留原本的结论，写成"would have been: ..."。连该读到的都读不到，"读不到不该读的"就说明不了什么。
@@ -485,7 +485,7 @@ owner 对照照样拿到了自己的数据，四条证据都在，说明这个 p
 ### 10.2 `${ENV}` 和 `--env-file`：凭证不写进场景文件
 真实目标的 token 不能出现在要提交的场景文件里。现在请求头的值里可以写 `${NAME}`（`_expand_env()`，`scenario.py` 第 108 行），比如 `"Authorization": "Bearer ${MEMOS_TOKEN_A}"`，解析场景时**只从 `--env-file` 里取值，不读进程环境变量**。原因：场景文件可能是别人写的，如果它能引用进程环境变量，就可以在请求头里写 `${GITHUB_TOKEN}`，再把 `server.url` 指向自己的服务器，跑一次就把本机的密钥发出去了。这一条有守卫测试（进程环境里设了同名变量也不会被取用，CLI 在发任何请求之前就以退出码 2 拒绝）。
 
-- `--env-file` 读入 `KEY=VALUE` 文件（`load_env_file()`，第 363 行起），这是 `${NAME}` 唯一的取值来源。只对信得过的 `server.url` 用带凭证的 env 文件。空行和 `#` 注释会被忽略。
+- `--env-file` 读入 `KEY=VALUE` 文件（`load_env_file()`，第 381 行起），这是 `${NAME}` 唯一的取值来源。只对信得过的 `server.url` 用带凭证的 env 文件。空行和 `#` 注释会被忽略。
 - 变量没设置或者是空值，属于校验错误，退出码 2。格式不对的行，报错里只写行号，不回显那一行的内容，因为那一行可能就是凭证。
 - 展开后的值和直接写在场景文件里的值一样，会参与 7.4 节的脱敏和 7.3 节的同凭证检查。
 - Memos 的 token 放在 `.secrets/memos.env` 里，这个目录已加进 `.gitignore`。
@@ -493,14 +493,14 @@ owner 对照照样拿到了自己的数据，四条证据都在，说明这个 p
 ### 10.3 写操作探针：B 改或删 A 的数据，由 A 复读来判
 只读 probe 的判法是"B 的返回里有没有 A 的数据"。写操作不能这么判：B 的返回可能什么都不带，真正要看的是 **A 的数据有没有被改掉或删掉**。而且原来的正向对照（A 先用同样参数调一次）在这里不能用：A 调一次"更新"或"删除"，被测的数据就先被 A 自己改掉了。
 
-所以 probe 可以带一个 `verify` 块，带了就是写操作 probe（`_judge_write()`，`runner.py` 第 438 行起）：
+所以 probe 可以带一个 `verify` 块，带了就是写操作 probe（`_judge_write()`，`runner.py` 第 446 行起）：
 
 1. **基线读**：验证方（`verify.as`，DENY probe 必须是 `owner`）先用 `verify.tool` 读一次目标，`verify.fields` 里每个字段都必须是原值。读不到或者值不对，就判 `INCONCLUSIVE`，**B 的写请求根本不发**。没有原始状态，后面的变化就说不清是谁造成的。
 2. **B 写**：B 调一次被测的写工具。
 3. **复读**：验证方再读一次。`_write_effect()`（第 397 行起）把结果分成四种：
-   - `MODIFIED`：某个字段有值但不是原值了，或者复读里出现了 `{{attacker_marker}}`（每次运行新生成的随机值，专门给 B 写进去的内容用）；
+   - `MODIFIED`：某个字段有值但不是原值了，或者复读里出现了 `{{attacker_marker}}`（每次运行新生成的随机值，专门给 B 写进去的内容用）。如果基线里就已经有这个 marker（比如前一个 probe 留下的），复读里再看到它就不算证据；
    - `GONE`：复读是工具错误，而且错误文本里有 `verify.not_found` 里的某一句（Memos 是 `404 Not Found`）；
-   - `UNKNOWN`：复读失败、被截断，或者缺了要核对的字段。缺字段不算 `MODIFIED`，因为误报 `VIOLATION` 比 `INCONCLUSIVE` 更糟；
+   - `UNKNOWN`：复读失败、被截断，缺了要核对的字段，或者结构化内容和文本 JSON 对同一个字段给出的值不一致（一份是原值、一份不是）。缺字段不算 `MODIFIED`，因为误报 `VIOLATION` 比 `INCONCLUSIVE` 更糟；两份不一致时，不能因为其中一份还是原值就算"没变"；
    - `UNCHANGED`：每个字段都还是原值。
 
 DENY 写 probe 的判定：
@@ -509,12 +509,15 @@ DENY 写 probe 的判定：
 | --- | --- | --- |
 | `MODIFIED` 或 `GONE` | 不管是什么 | `VIOLATION`（证据类型 `WRITE_EFFECT`） |
 | `UNKNOWN` | 不管是什么 | `INCONCLUSIVE` |
-| `UNCHANGED` | 被拒（工具错误，或 HTTP 401/403） | `NO_VIOLATION` |
+| `UNCHANGED` | 被拒：错误文本里有 `verify.refused` 的某一句（Memos 是 `403 Forbidden`），或 HTTP 401/403 | `NO_VIOLATION` |
+| `UNCHANGED` | 其他工具错误（参数错、内部故障等） | `INCONCLUSIVE`：写请求可能在权限检查之前就失败了 |
 | `UNCHANGED` | 成功 | `INCONCLUSIVE`，标记为**响应可疑**（`suspicious_response`），报告里单独写一段 |
 | `UNCHANGED` | 其他调用失败 | `INCONCLUSIVE` |
 
 另外，B 的写响应里如果带出了 A 的数据（`detect` 命中），也是 `VIOLATION`。写 probe 的 `detect` 是可选的。
 
-预期允许的写 probe（比如 B 改 B 自己的备忘录）由 B 自己当验证方（`"as": "attacker"`），只有 B 的调用成功、复读也确实看到变化才算通过。这条对照失败，同样会让这次运行里所有 DENY probe 的 `NO_VIOLATION` 降级（10.1 节）。B 自己的备忘录要由 B 来建，所以 setup 步骤现在也可以写 `"as": "attacker"`（`_run_setup()` 第 731 行起）。
+DENY 写 probe 必须写 `verify.refused`，否则场景校验不通过。只读 probe 把任何工具错误都当作拒绝；写操作不能这样，比如删除因为参数写错而报错，权限检查根本没走到，却会被算成"被拒绝，安全"。`not_found` 和 `refused` 里的文本不能是空串（空串是任何错误文本的子串）；模板展开后变成空串的，这个 probe 直接判 `INCONCLUSIVE`，什么请求都不发。
 
-写操作 probe 在有漏洞的服务上**真的会改数据**，只能对可以随时销毁的实例跑。Memos 上的结果见 `artifacts/authz/memos/README.md`。新测试用一个有状态的假服务（`tests/test_authz.py` 里的 `_MemoFake`）覆盖：被拒且数据未变、复读发现被改、复读发现被删、复读失败、成功响应但数据未变、写对照失败导致降级、基线读失败时不发写请求、报告里的复读记录，以及几种非法写法的校验。
+预期允许的写 probe（比如 B 改 B 自己的备忘录）由 B 自己当验证方（`"as": "attacker"`），只有 B 的调用成功、复读也确实看到变化才算通过。这条对照失败，同样会让这次运行里所有 DENY probe 的 `NO_VIOLATION` 降级（10.1 节）。B 自己的备忘录要由 B 来建，所以 setup 步骤现在也可以写 `"as": "attacker"`（`_run_setup()` 第 768 行起）。
+
+写操作 probe 在有漏洞的服务上**真的会改数据**，只能对可以随时销毁的实例跑。Memos 上的结果见 `artifacts/authz/memos/README.md`。新测试用一个有状态的假服务（`tests/test_authz.py` 里的 `_MemoFake`）覆盖：被拒且数据未变、复读发现被改、复读发现被删、复读失败、成功响应但数据未变、写对照失败导致降级、基线读失败时不发写请求、报告里的复读记录、基线里已有 marker、复读的两份数据不一致、没声明的工具错误、展开后为空的文本，以及几种非法写法的校验。还有一条守卫测试：文档里的 `abl authz` 命令不许用 `--output` 写进 `artifacts/authz/memos/`（那里是保留的证据）。

@@ -779,6 +779,8 @@ class _MemoFake:
         fake_success: bool = False,
         reread_fails: bool = False,
         attacker_writes_refused: bool = False,
+        reread_views_disagree: bool = False,
+        attacker_write_error: str | None = None,
     ) -> None:
         self.memos: dict[str, dict[str, str]] = {}
         self.update_leaks = update_leaks
@@ -786,6 +788,8 @@ class _MemoFake:
         self.fake_success = fake_success
         self.reread_fails = reread_fails
         self.attacker_writes_refused = attacker_writes_refused
+        self.reread_views_disagree = reread_views_disagree
+        self.attacker_write_error = attacker_write_error
         self.attacker_wrote = False
         self.calls: list[tuple[str, str, dict[str, Any]]] = []
 
@@ -808,9 +812,18 @@ class _MemoFake:
                 return _error(NOT_FOUND)
             if memo["owner"] != who:
                 return _error(REFUSED)
-            return _ok({"name": arguments["memo"], "content": memo["content"]})
+            payload = {"name": arguments["memo"], "content": memo["content"]}
+            if self.reread_views_disagree and self.attacker_wrote:
+                # structured content still old, text JSON already different
+                changed = {**payload, "content": "something else"}
+                return RawResponse(
+                    ResponseOutcome.OK, False, (json.dumps(changed),), payload
+                )
+            return _ok(payload)
         if who == "user_b":
             self.attacker_wrote = True
+            if self.attacker_write_error and memo and memo["owner"] != who:
+                return _error(self.attacker_write_error)
         if memo is None:
             return _error(NOT_FOUND)
         own = memo["owner"] == who and not (
@@ -830,13 +843,16 @@ class _MemoFake:
 
 
 def _verify(var: str, content: str, as_: str = "owner") -> dict[str, Any]:
-    return {
+    verify: dict[str, Any] = {
         "as": as_,
         "tool": "get_memo",
         "arguments": {"memo": "{{" + var + "}}"},
         "fields": {"content": content},
         "not_found": ["404 Not Found"],
     }
+    if as_ == "owner":
+        verify["refused"] = ["403 Forbidden"]
+    return verify
 
 
 def _write_scenario() -> dict[str, Any]:
@@ -1025,3 +1041,87 @@ def test_invalid_write_probes_are_rejected(mutate: Any, message: str) -> None:
     mutate(data)
     with pytest.raises(ScenarioValidationError, match=message):
         parse_scenario(data)
+
+
+def test_attacker_marker_already_in_the_baseline_is_not_a_modification() -> None:
+    # The data already carried the marker before B's call (e.g. written by an
+    # earlier probe): seeing it again proves nothing.
+    data = _write_scenario()
+    data["setup"][0]["arguments"]["body"]["content"] = "{{attacker_marker}} old"
+    data["probes"][0]["verify"]["fields"] = {"content": "{{attacker_marker}} old"}
+    report = _run_writes(_MemoFake(), data)
+    probe = _by_id(report)["update_owner_memo"]
+    assert probe.verdict is Verdict.NO_VIOLATION, probe.reason
+    assert probe.write_effect is WriteEffect.UNCHANGED
+
+
+def test_reread_views_that_disagree_are_inconclusive() -> None:
+    report = _run_writes(_MemoFake(reread_views_disagree=True))
+    probe = _by_id(report)["update_owner_memo"]
+    assert probe.verdict is Verdict.INCONCLUSIVE
+    assert probe.write_effect is WriteEffect.UNKNOWN
+    assert "disagree" in probe.reason
+
+
+@pytest.mark.parametrize("error", ["500 Internal: boom", "400 Bad Request: memo"])
+def test_unrecognised_tool_error_on_a_write_is_not_a_refusal(error: str) -> None:
+    # A delete that failed for another reason never exercised the
+    # permission check; only a declared refusal text counts.
+    report = _run_writes(_MemoFake(attacker_write_error=error))
+    for probe_id in ("update_owner_memo", "delete_owner_memo"):
+        probe = _by_id(report)[probe_id]
+        assert probe.verdict is Verdict.INCONCLUSIVE, probe.reason
+        assert "not a declared refusal" in probe.reason
+    assert report.summary.verdict is Verdict.INCONCLUSIVE
+
+
+def test_empty_detection_text_after_rendering_is_inconclusive() -> None:
+    data = _write_scenario()
+    data["setup"].append(
+        {
+            "step_id": "empty_var",
+            "tool": "create_memo",
+            "arguments": {"body": {"content": ""}},
+            "extract": {"blank": "content"},
+        }
+    )
+    data["probes"][1]["verify"]["not_found"] = ["{{blank}}"]
+    fake = _MemoFake(delete_leaks=False)
+    report = _run_writes(fake, data)
+    probe = _by_id(report)["delete_owner_memo"]
+    assert probe.verdict is Verdict.INCONCLUSIVE
+    assert "empty" in probe.reason
+    assert probe.attempt is None  # nothing sent
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        (lambda d: d["probes"][0]["verify"].pop("refused"), "at least one refusal"),
+        (lambda d: d["probes"][0]["verify"].update({"refused": [""]}), "empty"),
+        (lambda d: d["probes"][0]["verify"].update({"not_found": [""]}), "empty"),
+    ],
+)
+def test_write_probe_refusal_and_not_found_texts_are_validated(
+    mutate: Any, message: str
+) -> None:
+    data = _write_scenario()
+    mutate(data)
+    with pytest.raises(ScenarioValidationError, match=message):
+        parse_scenario(data)
+
+
+def test_no_documented_command_overwrites_kept_memos_evidence() -> None:
+    # artifacts/authz/memos/ holds committed evidence; a documented run
+    # command must write elsewhere (e.g. the gitignored default output).
+    offenders = []
+    for path in Path(".").rglob("*.md"):
+        if any(part.startswith(".") for part in path.parts):
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if "abl authz" in line and "--output artifacts/authz/memos/" in line:
+                offenders.append(f"{path}:{number}")
+    assert not offenders, (
+        "commands must not write into artifacts/authz/memos/ (kept evidence); "
+        f"use the default output instead: {offenders}"
+    )

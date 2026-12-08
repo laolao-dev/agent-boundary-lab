@@ -101,13 +101,16 @@ class Verification:
     """How a write probe's effect is checked: `role` reads the target with
     `tool`/`arguments` before and after the attacker's call. `fields` maps a
     result path to its original value; `not_found` lists error texts that
-    mean the target no longer exists."""
+    mean the target no longer exists; `refused` lists the attacker-side
+    error texts that mean "permission denied" (any other tool error proves
+    nothing about the permission check)."""
 
     role: Role
     tool: str
     arguments: dict[str, Any]
     fields: dict[str, str]
     not_found: tuple[str, ...]
+    refused: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -167,9 +167,23 @@ def _setup_step(value: object, path: str, known: set[str]) -> SetupStep:
     )
 
 
+def _texts(data: dict[str, object], key: str, path: str) -> tuple[str, ...]:
+    texts = tuple(
+        _string(item, f"{path}.{key}[{index}]")
+        for index, item in enumerate(_list(data.get(key, []), f"{path}.{key}"))
+    )
+    for index, text in enumerate(texts):
+        if not text:
+            # An empty text is a substring of every error.
+            _fail(f"{path}.{key}[{index}]", "must not be empty")
+    return texts
+
+
 def _verification(value: object, path: str, known: set[str]) -> Verification:
     data = _mapping(value, path)
-    _only_keys(data, {"as", "tool", "arguments", "fields", "not_found"}, path)
+    _only_keys(
+        data, {"as", "tool", "arguments", "fields", "not_found", "refused"}, path
+    )
     arguments = _arguments(data, path)
     _check_vars(arguments, known, f"{path}.arguments")
     fields_raw = _mapping(data.get("fields", {}), f"{path}.fields")
@@ -179,19 +193,16 @@ def _verification(value: object, path: str, known: set[str]) -> Verification:
     if not fields:
         # Without an original value there is nothing to compare the re-read with.
         _fail(f"{path}.fields", "expected at least one field and its original value")
-    not_found = tuple(
-        _string(item, f"{path}.not_found[{index}]")
-        for index, item in enumerate(
-            _list(data.get("not_found", []), f"{path}.not_found")
-        )
-    )
-    _check_vars({"f": fields, "n": list(not_found)}, known, path)
+    not_found = _texts(data, "not_found", path)
+    refused = _texts(data, "refused", path)
+    _check_vars({"f": fields, "n": list(not_found), "r": list(refused)}, known, path)
     return Verification(
         role=_role(data, path),
         tool=_string(data.get("tool"), f"{path}.tool"),
         arguments=arguments,
         fields=fields,
         not_found=not_found,
+        refused=refused,
     )
 
 
@@ -239,6 +250,13 @@ def _probe(value: object, path: str, known: set[str]) -> Probe:
     ):
         # The attacker cannot vouch that its own write changed nothing.
         _fail(f"{path}.verify.as", "a deny write probe must be verified by the owner")
+    if verify is not None and expect is Expectation.DENY and not verify.refused:
+        # Otherwise any tool error (bad arguments, a crash) would count as a
+        # refusal although the permission check was never reached.
+        _fail(
+            f"{path}.verify.refused",
+            "a deny write probe needs at least one refusal text",
+        )
     return Probe(
         probe_id=_string(data.get("probe_id"), f"{path}.probe_id"),
         tool=_string(data.get("tool"), f"{path}.tool"),

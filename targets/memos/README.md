@@ -55,11 +55,15 @@ invalid username), hence `user-a` / `user-b`.
 ## Run the probe
 
 ```console
-uv run abl authz examples/authz_memos.json --env-file .secrets/memos.env --output artifacts/authz/memos/memos_run1.json
+uv run abl authz examples/authz_memos.json --env-file .secrets/memos.env
 ```
 
-The scenario refers to `${MEMOS_TOKEN_A}` / `${MEMOS_TOKEN_B}`; the file
-holds no credentials. Results and coverage: `artifacts/authz/memos/`.
+The report goes to the gitignored default, `artifacts/authz_report.json`
+(and `.md`). Do not point `--output` into `artifacts/authz/memos/`: those
+files are the kept evidence (a test checks no documented command does). The
+scenario refers to `${MEMOS_TOKEN_A}` / `${MEMOS_TOKEN_B}`; the file holds no
+credentials. Results and coverage: `artifacts/authz/memos/`. The write probes
+change data on a vulnerable server; this instance is disposable.
 
 ## Facts checked with `list_tools` on 26.11.3
 

@@ -172,6 +172,9 @@
         },
         "not_found": [
           "404 Not Found"
+        ],
+        "refused": [
+          "403 Forbidden"
         ]
       }
     },
@@ -197,6 +200,9 @@
         },
         "not_found": [
           "404 Not Found"
+        ],
+        "refused": [
+          "403 Forbidden"
         ]
       }
     },

@@ -68,12 +68,21 @@ original value, or the write is not sent (`INCONCLUSIVE`). It calls it again
 afterwards:
 
 - a field now holds another value, or the re-read contains
-  `{{attacker_marker}}` (a fresh per-run value for content B writes), or the
-  re-read is a tool error containing a `verify.not_found` text: `VIOLATION`;
-- the re-read fails, or lacks a verified field: `INCONCLUSIVE`;
-- data unchanged and B refused (tool error, or HTTP 401/403): `NO_VIOLATION`;
+  `{{attacker_marker}}` (a fresh per-run value for content B writes; ignored
+  if the baseline already contained it), or the re-read is a tool error
+  containing a `verify.not_found` text: `VIOLATION`;
+- the re-read fails, lacks a verified field, or its structured content and
+  text JSON disagree on a field: `INCONCLUSIVE`;
+- data unchanged and B refused: `NO_VIOLATION`. A deny write probe must list
+  `verify.refused` texts (for example `403 Forbidden`); only a tool error
+  containing one, or an HTTP 401/403, is a refusal. Any other tool error is
+  `INCONCLUSIVE`: the write may have failed before any permission check;
 - data unchanged but B's call reported success: `INCONCLUSIVE`, flagged as a
   suspicious response in both reports.
+
+`not_found` and `refused` texts may not be empty; one that becomes empty after
+`{{variable}}` substitution makes the probe `INCONCLUSIVE` without sending
+anything (an empty text would match every error).
 
 An expected-allow write probe (B writing its own item, verified as the
 attacker) passes only if B's call succeeds and the re-read shows the change.

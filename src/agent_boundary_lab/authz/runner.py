@@ -421,16 +421,24 @@ def _write_effect(
     payloads = _payloads(response)
     for path, original in fields.items():
         found = [
-            value
+            str(value)
             for _, payload in payloads
             if (value := _lookup(payload, path)) is not _MISSING
         ]
         if not found:
             return WriteEffect.UNKNOWN, f"the read has no value at {path!r}"
-        if not any(str(value) == original for value in found):
+        changed = [value for value in found if value != original]
+        if changed and len(changed) < len(found):
+            # Structured content and text JSON say different things: one
+            # view keeping the original value does not outweigh the other.
+            return (
+                WriteEffect.UNKNOWN,
+                f"the read's views disagree on {path!r}: {sorted(set(found))!r}",
+            )
+        if changed:
             return (
                 WriteEffect.MODIFIED,
-                f"{path} is no longer {original!r} (now {str(found[0])!r})",
+                f"{path} is no longer {original!r} (now {changed[0]!r})",
             )
     return WriteEffect.UNCHANGED, "every verified field holds its original value"
 
@@ -457,6 +465,7 @@ async def _judge_write(
         for path, value in verify.fields.items()
     }
     not_found = tuple(str(render(text, variables)) for text in verify.not_found)
+    refused = tuple(str(render(text, variables)) for text in verify.refused)
     attacker_marker = str(variables.get(ATTACKER_MARKER_VAR, ""))
 
     async def read() -> CallRecord:
@@ -482,8 +491,27 @@ async def _judge_write(
             **extra,
         )
 
+    if any(not text for text in (*not_found, *refused)):
+        # An empty text matches every error: "gone" or "refused" for free.
+        return ProbeResult(
+            probe_id=probe.probe_id,
+            verdict=Verdict.INCONCLUSIVE,
+            reason="a verify.not_found or verify.refused text is empty after "
+            "rendering; it would match any error, so nothing was sent",
+            control=None,
+            control_evidence=(),
+            attempt=None,
+            evidence=(),
+        )
+
     baseline = await read()
     baseline_evidence = _detect(baseline.response, (), originals)
+    if attacker_marker and attacker_marker in _response_text(baseline.response) + (
+        json.dumps(baseline.response.structured_content, ensure_ascii=False)
+    ):
+        # Already there before this call (e.g. from an earlier probe): seeing
+        # it in the re-read proves nothing.
+        attacker_marker = ""
     effect, detail = _write_effect(baseline.response, originals, not_found, "")
     if effect is not WriteEffect.UNCHANGED:
         # Without the original state no later change can be attributed.
@@ -573,6 +601,15 @@ async def _judge_write(
             Verdict.INCONCLUSIVE,
             f"{attacker}'s call failed without an authorization refusal "
             f"(HTTP status {attempt_response.http_status}): {said}",
+            **common,
+        )
+    if attempt_response.outcome is ResponseOutcome.TOOL_ERROR and not any(
+        text in said for text in refused
+    ):
+        return result(
+            Verdict.INCONCLUSIVE,
+            f"{attacker}'s tool error is not a declared refusal ({said}); the "
+            "write may have failed before any permission check",
             **common,
         )
     return result(
