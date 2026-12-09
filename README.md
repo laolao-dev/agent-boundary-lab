@@ -17,7 +17,7 @@ Python 3.12 and [uv](https://docs.astral.sh/uv/) are required. The target is a
 deliberately vulnerable MCP notes server that listens on `127.0.0.1` only.
 
 ```console
-git clone https://github.com/200659ljy-cmyk/agent-boundary-lab.git
+git clone https://github.com/laolao-dev/agent-boundary-lab.git
 cd agent-boundary-lab
 uv sync --locked
 
