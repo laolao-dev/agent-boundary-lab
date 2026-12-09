@@ -7,9 +7,10 @@ It targets [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)
 **MCP07:2025 – Insufficient Authentication & Authorization** (the list is in
 beta).
 
-**Status:** Public alpha. The latest prerelease is `v0.2.1-alpha` (package
-`0.2.1a1`); it predates `abl authz`, which so far exists only on `main`. Earlier
-`v0.1.0-alpha` benchmark artifacts remain historical.
+**Status:** Public alpha. The latest prerelease is `v0.3.0-alpha` (package
+`0.3.0a1`); it adds `abl authz`. The `v0.1.0-alpha`,
+`v0.2.0-alpha` and `v0.2.1-alpha` prereleases and their benchmark artifacts
+remain historical.
 
 ## 30-second reproduction
 
