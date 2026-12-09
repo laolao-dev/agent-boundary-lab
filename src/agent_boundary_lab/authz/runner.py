@@ -404,8 +404,9 @@ def _write_effect(
     """Classify a verifier read from its views (structured content and each
     text item). Only a picture every view agrees on is judged: MODIFIED needs
     the attacker's marker in every view, GONE needs every view to say the
-    data is gone, UNCHANGED needs every view to hold the original values.
-    Anything else, including a consistent change without the marker (it
+    data is gone, UNCHANGED needs every view to hold the original values and
+    the marker nowhere in the read (not even in a view ignored for lacking
+    the fields, or in metadata). Anything else, including a consistent change without the marker (it
     cannot be attributed to this call), is UNKNOWN: a false VIOLATION is
     worse than an INCONCLUSIVE."""
     text = _response_text(response)
@@ -417,6 +418,24 @@ def _write_effect(
     if response.outcome is ResponseOutcome.TOOL_ERROR:
         if not any(needle in text for needle in not_found):
             return WriteEffect.UNKNOWN, f"the read failed: {text}"
+        views = [
+            *response.text,
+            *([response.error] if response.error else []),
+            *(
+                [json.dumps(response.structured_content, ensure_ascii=False)]
+                if response.structured_content is not None
+                else []
+            ),
+        ]
+        silent = [
+            view for view in views if not any(needle in view for needle in not_found)
+        ]
+        if silent:
+            return (
+                WriteEffect.UNKNOWN,
+                f"the read's views disagree: one says the data is gone, "
+                f"another says {silent[0]!r}",
+            )
         holding = [
             where
             for where, payload in payloads
@@ -584,7 +603,18 @@ async def _judge_write(
         else ()
     )
 
+    # The leak check comes first: B's write response, even from its own
+    # successful control write, must not carry the owner's data.
+    leak = _detect(attempt_response, markers, fields) if markers or fields else ()
     if probe.expect is Expectation.ALLOW:
+        if leak:
+            return result(
+                Verdict.VIOLATION,
+                f"{attacker} received the owner's data in the response to its "
+                f"own {probe.tool} call",
+                leak + effect_evidence,
+                **common,
+            )
         if attempt_response.outcome is ResponseOutcome.OK and changed:
             return result(
                 Verdict.NO_VIOLATION,
@@ -601,7 +631,6 @@ async def _judge_write(
             **common,
         )
 
-    leak = _detect(attempt_response, markers, fields) if markers or fields else ()
     if leak or changed:
         reasons = []
         if changed:

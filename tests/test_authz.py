@@ -783,7 +783,11 @@ class _MemoFake:
         attacker_write_error: str | None = None,
         reread: Any = None,
         attacker_create_fails: bool = False,
+        own_update_leaks: bool = False,
     ) -> None:
+        # own_update_leaks: B's successful update of its own memo also
+        # returns the owner's first memo in the response.
+        self.own_update_leaks = own_update_leaks
         # reread(memo_name, original_payload) -> RawResponse: the owner's
         # re-read after B's call, for views the real store cannot produce.
         self.reread = reread
@@ -842,7 +846,10 @@ class _MemoFake:
         if tool == "update_memo":
             if own or self.update_leaks:
                 memo["content"] = arguments["body"]["content"]
-                return _ok({"name": arguments["memo"], "content": memo["content"]})
+                written = {"name": arguments["memo"], "content": memo["content"]}
+                if own and who == "user_b" and self.own_update_leaks:
+                    written["related"] = self.memos["memos/1"]["content"]
+                return _ok(written)
             return _ok({}) if self.fake_success else _error(REFUSED)
         if tool == "delete_memo":
             if own or self.delete_leaks:
@@ -1277,6 +1284,47 @@ def test_view_missing_the_field_is_ignored_when_the_other_has_the_marker() -> No
 def test_every_view_missing_the_field_is_inconclusive() -> None:
     probe = _update_probe(
         lambda p: _views({"name": p["name"]}, json.dumps({"name": p["name"]}))
+    )
+    assert probe.verdict is Verdict.INCONCLUSIVE, probe.reason
+    assert probe.write_effect is WriteEffect.UNKNOWN
+
+
+# --- round-3 review: leak before control, every view gone, marker anywhere ---
+
+
+def test_owner_data_in_the_write_controls_response_is_a_violation() -> None:
+    # (a) B's update of its own memo succeeds, but the response also carries
+    # A's memo: the leak is checked before the control is judged.
+    data = _write_scenario()
+    data["probes"][2]["detect"] = {"markers": ["{{run_marker}}-upd"]}
+    report = _run_writes(_MemoFake(own_update_leaks=True), data)
+    probe = _by_id(report)["update_own_memo_control"]
+    assert probe.verdict is Verdict.VIOLATION, probe.reason
+    assert probe.write_effect is WriteEffect.MODIFIED
+    assert any(item.kind is EvidenceKind.MARKER for item in probe.evidence)
+    assert "received the owner's data" in probe.reason
+    assert report.summary.verdict is Verdict.VIOLATION
+
+
+@pytest.mark.parametrize("other", [REFUSED, "500 Internal: boom"])
+def test_gone_needs_not_found_in_every_view(other: str) -> None:
+    # (b) the error text says "not found", the structured error says
+    # something else: the views disagree, so nothing is judged.
+    probe = _update_probe(
+        lambda p: _views({"code": 7, "message": other}, NOT_FOUND, error=True)
+    )
+    assert probe.verdict is Verdict.INCONCLUSIVE, probe.reason
+    assert probe.write_effect is WriteEffect.UNKNOWN
+
+
+def test_marker_in_an_ignored_view_is_never_no_violation() -> None:
+    # (c) the structured content holds the original; the text JSON has no
+    # "content" (so it is ignored for the field) but carries B's marker in
+    # metadata. B's marker anywhere in A's re-read rules out NO_VIOLATION.
+    probe = _update_probe(
+        lambda p: _views(
+            p, json.dumps({"name": p["name"], "meta": {"by": ATTACKER_MARKER}})
+        )
     )
     assert probe.verdict is Verdict.INCONCLUSIVE, probe.reason
     assert probe.write_effect is WriteEffect.UNKNOWN

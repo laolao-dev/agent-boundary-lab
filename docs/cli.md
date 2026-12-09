@@ -73,16 +73,21 @@ shape) is left out; if every view lacks a verified field, the probe is
 
 - every view contains `{{attacker_marker}}` (a fresh per-run value for content
   B writes; ignored if the baseline already contained it) and the views agree
-  on every verified field, or the re-read is a tool error containing a
-  `verify.not_found` text and no view still holds a verified field:
-  `VIOLATION`;
+  on every verified field, or the re-read is a tool error where every view
+  (each error text, the structured content) contains a `verify.not_found`
+  text and no view still holds a verified field: `VIOLATION`;
 - anything else that is not "unchanged" is `INCONCLUSIVE`: the re-read fails,
   is truncated or lacks a verified field; views disagree on a field (with or
   without the marker, even if each holds a different new value); the marker
   is in some views only; the error says "not found" while another view still
-  holds the data; or every view shows the same new value but no marker (the
-  change cannot be attributed to B's call);
-- every view holds the original values and B refused: `NO_VIOLATION`. A
+  holds the data or says something else (for example a `403`); or every view
+  shows the same new value but no marker (the change cannot be attributed to
+  B's call);
+- every view holds the original values, `{{attacker_marker}}` appears
+  nowhere in the re-read (not in a view left out for lacking the fields, not
+  in metadata, not in error text), and B refused: `NO_VIOLATION`. B's marker
+  anywhere in the owner's re-read rules out `NO_VIOLATION`: at best the probe
+  is `INCONCLUSIVE`, never a missed write. A
   deny write probe must list `verify.refused` texts (for example `403 Forbidden`); only a tool error
   containing one, or an HTTP 401/403, is a refusal. Any other tool error is
   `INCONCLUSIVE`: the write may have failed before any permission check;
@@ -98,7 +103,9 @@ attacker) passes only if B's call succeeds and the re-read shows the change
 by the same rules (B's marker in every view, or every view saying it is gone).
 `detect` is optional on write probes; if given, owner data in B's write
 response (including a refusal's error text) is a `VIOLATION` whatever the
-re-read shows: the same evidence as a read probe's leak. Write probes change data on a vulnerable
+re-read shows: the same evidence as a read probe's leak. This is checked
+first, so it holds for an expected-allow write control too: B's own write
+succeeding does not excuse owner data in its response. Write probes change data on a vulnerable
 server: run them only against a disposable instance.
 
 Header values may reference `${NAME}`, so credentials stay out of the
