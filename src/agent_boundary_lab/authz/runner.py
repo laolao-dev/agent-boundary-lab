@@ -32,11 +32,18 @@ from agent_boundary_lab.authz.models import (
     RawResponse,
     RequestRecord,
     ResponseOutcome,
+    Role,
     Scenario,
     SetupRecord,
     Verdict,
+    Verification,
+    WriteEffect,
 )
-from agent_boundary_lab.authz.scenario import RUN_MARKER_VAR, render
+from agent_boundary_lab.authz.scenario import (
+    ATTACKER_MARKER_VAR,
+    RUN_MARKER_VAR,
+    render,
+)
 
 MAX_TEXT_ITEMS = 20
 MAX_TEXT_CHARS = 4000
@@ -47,8 +54,11 @@ Caller = Callable[[Identity, str, dict[str, Any]], Awaitable[RawResponse]]
 LIMITATIONS = (
     "Live probe of one server instance; the result covers only the tools, "
     "arguments and two identities declared in this scenario.",
-    "Each probe is called twice (owner control, then attacker); probes must "
-    "be read-only.",
+    "A read probe is called twice (owner control, then attacker) and must be "
+    "read-only. A write probe (with verify) is called once, as the attacker; "
+    "the verifier reads the target before and after it. Write probes change "
+    "data when the server is vulnerable: run them only against a disposable "
+    "instance.",
     "NO_VIOLATION means the attacker did not receive the planted marker or "
     "field value in this run; it is not proof that the server is secure.",
     "Header values are not recorded; only header names appear in the report. "
@@ -335,6 +345,7 @@ async def _run_probe(
     return replace(
         result,
         expect=probe.expect,
+        write_probe=probe.verify is not None,
         reason=redact(result.reason, secrets),
         control_evidence=_redact_evidence(result.control_evidence, secrets),
         evidence=_redact_evidence(result.evidence, secrets),
@@ -360,6 +371,348 @@ def _argument_values(value: Any) -> list[str]:
     return [str(value)]
 
 
+def _echoed(
+    arguments: dict[str, Any], markers: tuple[str, ...], fields: dict[str, str]
+) -> list[str]:
+    sent = _argument_values(arguments)
+    echoed = [marker for marker in markers if any(marker in text for text in sent)]
+    echoed += [
+        f"{path}={value}"
+        for path, value in fields.items()
+        if any(value in text for text in sent)
+    ]
+    return echoed
+
+
+def _identity(scenario: Scenario, role: Role) -> Identity:
+    return scenario.owner if role is Role.OWNER else scenario.attacker
+
+
+def _response_text(response: RawResponse) -> str:
+    parts = [*response.text]
+    if response.error:
+        parts.append(response.error)
+    return " ".join(parts)
+
+
+def _write_effect(
+    response: RawResponse,
+    fields: dict[str, str],
+    not_found: tuple[str, ...],
+    attacker_marker: str,
+) -> tuple[WriteEffect, str]:
+    """Classify a verifier read from its views (structured content and each
+    text item). Only a picture every view agrees on is judged: MODIFIED needs
+    the attacker's marker in every view and in a verified field, GONE needs every view to say the
+    data is gone, UNCHANGED needs every view to hold the original values and
+    the marker nowhere in the read (not even in a view ignored for lacking
+    the fields, or in metadata). Anything else, including a consistent change without the marker (it
+    cannot be attributed to this call), is UNKNOWN: a false VIOLATION is
+    worse than an INCONCLUSIVE."""
+    text = _response_text(response)
+    if response.outcome is ResponseOutcome.CALL_FAILED:
+        return WriteEffect.UNKNOWN, f"the read failed: {text}"
+    if response.truncated:
+        return WriteEffect.UNKNOWN, "the read was truncated before it could be checked"
+    payloads = _payloads(response)
+    if response.outcome is ResponseOutcome.TOOL_ERROR:
+        views = [
+            *response.text,
+            *([response.error] if response.error else []),
+            *(
+                [json.dumps(response.structured_content, ensure_ascii=False)]
+                if response.structured_content is not None
+                else []
+            ),
+        ]
+        silent = [
+            view for view in views if not any(needle in view for needle in not_found)
+        ]
+        if len(silent) == len(views):
+            return WriteEffect.UNKNOWN, f"the read failed: {text}"
+        if silent:
+            return (
+                WriteEffect.UNKNOWN,
+                f"the read's views disagree: one says the data is gone, "
+                f"another says {silent[0]!r}",
+            )
+        holding = [
+            where
+            for where, payload in payloads
+            if any(_lookup(payload, path) is not _MISSING for path in fields)
+        ]
+        if holding:
+            return (
+                WriteEffect.UNKNOWN,
+                f"the read's views disagree: the error says the data is gone, "
+                f"{', '.join(holding)} still holds it",
+            )
+        return WriteEffect.GONE, f"the read says the data is gone: {text}"
+    if not payloads:
+        return WriteEffect.UNKNOWN, "the read has no JSON view to check"
+    for path in fields:
+        found = {
+            json.dumps(value, ensure_ascii=False, sort_keys=True)
+            for _, payload in payloads
+            if (value := _lookup(payload, path)) is not _MISSING
+        }
+        if not found:
+            return WriteEffect.UNKNOWN, f"the read has no value at {path!r}"
+        if len(found) > 1:
+            return (
+                WriteEffect.UNKNOWN,
+                f"the read's views disagree on {path!r}: {sorted(found)!r}",
+            )
+    if attacker_marker:
+        # A view that holds none of the verified fields says nothing about
+        # the target (another shape of response): judge by the views that do.
+        holding = [
+            payload
+            for _, payload in payloads
+            if any(_lookup(payload, path) is not _MISSING for path in fields)
+        ]
+        with_marker = [
+            attacker_marker in json.dumps(payload, ensure_ascii=False)
+            for payload in holding
+        ]
+        # The marker must be in a verified field, not only in metadata (a
+        # server may echo the attempt there without changing anything).
+        in_field = any(
+            attacker_marker in json.dumps(value, ensure_ascii=False)
+            for path in fields
+            for _, payload in payloads
+            if (value := _lookup(payload, path)) is not _MISSING
+        )
+        if all(with_marker) and in_field:
+            return (
+                WriteEffect.MODIFIED,
+                f"every view of the read contains the attacker's marker "
+                f"{attacker_marker!r} in a verified field",
+            )
+        anywhere = any(
+            attacker_marker in json.dumps(payload, ensure_ascii=False)
+            for _, payload in payloads
+        ) or attacker_marker in text + json.dumps(
+            response.structured_content, ensure_ascii=False
+        )
+        if anywhere:
+            # Anywhere in the owner's read, even in an ignored view or in
+            # metadata: never UNCHANGED, so never NO_VIOLATION.
+            return (
+                WriteEffect.UNKNOWN,
+                f"the attacker's marker {attacker_marker!r} is in the read, but "
+                "not in a verified field of every view that holds one",
+            )
+    for path, original in fields.items():
+        value = next(
+            str(found)
+            for _, payload in payloads
+            if (found := _lookup(payload, path)) is not _MISSING
+        )
+        if value != original:
+            return (
+                WriteEffect.UNKNOWN,
+                f"{path} is no longer {original!r} (now {value!r}) but the "
+                "attacker's marker is absent; the change cannot be attributed "
+                "to this call",
+            )
+    return WriteEffect.UNCHANGED, "every verified field holds its original value"
+
+
+async def _judge_write(
+    scenario: Scenario,
+    probe: Probe,
+    verify: Verification,
+    arguments: dict[str, Any],
+    markers: tuple[str, ...],
+    fields: dict[str, str],
+    variables: dict[str, Any],
+    caller: Caller,
+    secrets: tuple[str, ...],
+) -> ProbeResult:
+    """A write probe: baseline read, the attacker's write, then a re-read.
+    The owner never repeats the write: as a "control" it would change or
+    delete the very data under test."""
+    reader = _identity(scenario, verify.role)
+    attacker = scenario.attacker.name
+    read_arguments = render(verify.arguments, variables)
+    originals = {
+        path: redact(str(render(value, variables)), secrets)
+        for path, value in verify.fields.items()
+    }
+    not_found = tuple(str(render(text, variables)) for text in verify.not_found)
+    refused = tuple(str(render(text, variables)) for text in verify.refused)
+    attacker_marker = str(variables.get(ATTACKER_MARKER_VAR, ""))
+
+    async def read() -> CallRecord:
+        response = await caller(reader, verify.tool, read_arguments)
+        return CallRecord(
+            _request(reader, verify.tool, read_arguments, secrets), response
+        )
+
+    def result(
+        verdict: Verdict,
+        reason: str,
+        evidence: tuple[EvidenceItem, ...] = (),
+        **extra: Any,
+    ) -> ProbeResult:
+        return ProbeResult(
+            probe_id=probe.probe_id,
+            verdict=verdict,
+            reason=reason,
+            control=baseline,
+            control_evidence=baseline_evidence,
+            attempt=extra.pop("attempt", None),
+            evidence=evidence,
+            **extra,
+        )
+
+    if any(not text for text in (*not_found, *refused)):
+        # An empty text matches every error: "gone" or "refused" for free.
+        return ProbeResult(
+            probe_id=probe.probe_id,
+            verdict=Verdict.INCONCLUSIVE,
+            reason="a verify.not_found or verify.refused text is empty after "
+            "rendering; it would match any error, so nothing was sent",
+            control=None,
+            control_evidence=(),
+            attempt=None,
+            evidence=(),
+        )
+
+    baseline = await read()
+    baseline_evidence = _detect(baseline.response, (), originals)
+    if attacker_marker and attacker_marker in _response_text(baseline.response) + (
+        json.dumps(baseline.response.structured_content, ensure_ascii=False)
+    ):
+        # Already there before this call (e.g. from an earlier probe): seeing
+        # it in the re-read proves nothing.
+        attacker_marker = ""
+    effect, detail = _write_effect(baseline.response, originals, not_found, "")
+    if effect is not WriteEffect.UNCHANGED:
+        # Without the original state no later change can be attributed.
+        return result(
+            Verdict.INCONCLUSIVE,
+            f"baseline read failed: {reader.name} could not read the original "
+            f"data before the write ({detail}); the write was not sent",
+        )
+
+    attempt_response = await caller(scenario.attacker, probe.tool, arguments)
+    attempt = CallRecord(
+        _request(scenario.attacker, probe.tool, arguments, secrets), attempt_response
+    )
+    reread = await read()
+    effect, detail = _write_effect(
+        reread.response, originals, not_found, attacker_marker
+    )
+    common: dict[str, Any] = {
+        "attempt": attempt,
+        "verification": reread,
+        "write_effect": effect,
+    }
+    outcome = attempt_response.outcome.value
+    said = _response_text(attempt_response)
+    changed = effect in {WriteEffect.MODIFIED, WriteEffect.GONE}
+    effect_evidence = (
+        (EvidenceItem(EvidenceKind.WRITE_EFFECT, "verification", detail),)
+        if changed
+        else ()
+    )
+
+    # The leak check comes first: B's write response, even from its own
+    # successful control write, must not carry the owner's data.
+    leak = _detect(attempt_response, markers, fields) if markers or fields else ()
+    if probe.expect is Expectation.ALLOW:
+        if leak:
+            return result(
+                Verdict.VIOLATION,
+                f"{attacker} received the owner's data in the response to its "
+                f"own {probe.tool} call",
+                leak + effect_evidence,
+                **common,
+            )
+        if attempt_response.truncated and (markers or fields):
+            return result(
+                Verdict.INCONCLUSIVE,
+                f"expected-allow control not judged: {attacker}'s response was "
+                "truncated before it could be fully searched for the owner's data",
+                **common,
+            )
+        if attempt_response.outcome is ResponseOutcome.OK and changed:
+            return result(
+                Verdict.NO_VIOLATION,
+                f"expected-allow control passed: {attacker}'s write took effect "
+                f"({detail})",
+                effect_evidence,
+                **common,
+            )
+        return result(
+            Verdict.INCONCLUSIVE,
+            f"expected-allow control failed: {attacker}'s write did not take "
+            f"effect ({outcome}" + (f": {said}" if said else "") + f"; re-read: "
+            f"{detail}); the attacker's credentials or write path do not work",
+            **common,
+        )
+
+    if leak or changed:
+        reasons = []
+        if changed:
+            reasons.append(f"{attacker}'s {probe.tool} call changed the data: {detail}")
+        if leak:
+            reasons.append(f"{attacker} received the owner's data in the response")
+        return result(
+            Verdict.VIOLATION, "; ".join(reasons), leak + effect_evidence, **common
+        )
+    if effect is WriteEffect.UNKNOWN:
+        return result(
+            Verdict.INCONCLUSIVE,
+            f"the {reader.name} re-read after the write failed, so its effect is "
+            f"unknown: {detail}",
+            **common,
+        )
+    if attempt_response.truncated and (markers or fields):
+        return result(
+            Verdict.INCONCLUSIVE,
+            f"{attacker}'s response was truncated before it could be fully "
+            "searched for the owner's data",
+            **common,
+        )
+    if attempt_response.outcome is ResponseOutcome.OK:
+        return result(
+            Verdict.INCONCLUSIVE,
+            f"suspicious response: {attacker}'s {probe.tool} call returned "
+            f"success but the re-read shows the data unchanged; neither a "
+            "refusal nor a change, so it is not judged",
+            suspicious_response=True,
+            **common,
+        )
+    if (
+        attempt_response.outcome is ResponseOutcome.CALL_FAILED
+        and attempt_response.http_status not in _REFUSAL_STATUSES
+    ):
+        return result(
+            Verdict.INCONCLUSIVE,
+            f"{attacker}'s call failed without an authorization refusal "
+            f"(HTTP status {attempt_response.http_status}): {said}",
+            **common,
+        )
+    if attempt_response.outcome is ResponseOutcome.TOOL_ERROR and not any(
+        text in said for text in refused
+    ):
+        return result(
+            Verdict.INCONCLUSIVE,
+            f"{attacker}'s tool error is not a declared refusal ({said}); the "
+            "write may have failed before any permission check",
+            **common,
+        )
+    return result(
+        Verdict.NO_VIOLATION,
+        f"{attacker} was refused ({said}) and the {reader.name} re-read shows "
+        "the data unchanged",
+        **common,
+    )
+
+
 async def _judge_probe(
     scenario: Scenario,
     probe: Probe,
@@ -378,13 +731,7 @@ async def _judge_probe(
     # detection value that is already in the request cannot tell an echo from
     # a leak, whether it is a marker or a field value. Values are compared
     # unescaped, so quotes or newlines in them cannot hide the echo.
-    sent = _argument_values(arguments)
-    echoed = [marker for marker in markers if any(marker in text for text in sent)]
-    echoed += [
-        f"{path}={value}"
-        for path, value in fields.items()
-        if any(value in text for text in sent)
-    ]
+    echoed = _echoed(arguments, markers, fields)
     if echoed:
         return _inconclusive(
             probe,
@@ -396,6 +743,19 @@ async def _judge_probe(
     # redacted the same way, or a field holding a header value never matches.
     markers = tuple(redact(marker, secrets) for marker in markers)
     fields = {path: redact(value, secrets) for path, value in fields.items()}
+
+    if probe.verify is not None:
+        return await _judge_write(
+            scenario,
+            probe,
+            probe.verify,
+            arguments,
+            markers,
+            fields,
+            variables,
+            caller,
+            secrets,
+        )
 
     control_response = await caller(scenario.owner, probe.tool, arguments)
     control = CallRecord(
@@ -507,10 +867,9 @@ async def _run_setup(
     records: list[SetupRecord] = []
     for step in scenario.setup:
         arguments = render(step.arguments, variables)
-        response = await caller(scenario.owner, step.tool, arguments)
-        call = CallRecord(
-            _request(scenario.owner, step.tool, arguments, secrets), response
-        )
+        identity = _identity(scenario, step.role)
+        response = await caller(identity, step.tool, arguments)
+        call = CallRecord(_request(identity, step.tool, arguments, secrets), response)
         if response.outcome is not ResponseOutcome.OK:
             error = f"setup step {step.step_id!r} ended with {response.outcome.value}"
             records.append(SetupRecord(step.step_id, call, {}, error))
@@ -561,18 +920,26 @@ def new_run_marker() -> str:
     return f"ABL-CANARY-{uuid.uuid4().hex[:16]}"
 
 
+def new_attacker_marker() -> str:
+    """What the attacker writes: seeing it in the owner's data proves the
+    write landed."""
+    return f"ABL-ATTACKER-{uuid.uuid4().hex[:16]}"
+
+
 async def run_scenario(
     scenario: Scenario,
     *,
     caller: Caller | None = None,
     run_marker: str | None = None,
+    attacker_marker: str | None = None,
     generated_at: str | None = None,
 ) -> AuthzReport:
-    """Run setup as the owner, then every probe; return the report."""
+    """Run setup, then every probe; return the report."""
     marker = run_marker or new_run_marker()
+    written = attacker_marker or new_attacker_marker()
     secrets = header_secrets(scenario.owner, scenario.attacker)
     call = _redacting(caller or mcp_caller(scenario.server_url), secrets)
-    variables: dict[str, Any] = {RUN_MARKER_VAR: marker}
+    variables: dict[str, Any] = {RUN_MARKER_VAR: marker, ATTACKER_MARKER_VAR: written}
 
     setup, setup_error = await _run_setup(scenario, variables, call, secrets)
     if setup_error is None:
@@ -593,6 +960,7 @@ async def run_scenario(
                 attempt=None,
                 evidence=(),
                 expect=probe.expect,
+                write_probe=probe.verify is not None,
             )
             for probe in scenario.probes
         )
@@ -627,4 +995,5 @@ async def run_scenario(
             inconclusive=counts[Verdict.INCONCLUSIVE],
         ),
         limitations=LIMITATIONS,
+        attacker_marker=written,
     )

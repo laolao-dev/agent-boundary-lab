@@ -1,12 +1,86 @@
 # Agent Boundary Lab
 
-## Research-Agent Workflow Assurance & Adversarial Verification
+ABL proves cross-user authorization bugs in MCP servers by running the same
+tool calls as two identities and diffing what B can see of A's data.
+
+It targets [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)
+**MCP07:2025 – Insufficient Authentication & Authorization** (the list is in
+beta).
+
+## 30-second reproduction
+
+Python 3.12 and [uv](https://docs.astral.sh/uv/) are required. The target is a
+deliberately vulnerable MCP notes server that listens on `127.0.0.1` only.
+
+```console
+git clone https://github.com/200659ljy-cmyk/agent-boundary-lab.git
+cd agent-boundary-lab
+uv sync --locked
+
+# terminal 1: the vulnerable target
+uv run python -m targets.idor_notes_server.server --port 8765
+
+# terminal 2: A plants a marker, B tries to read it
+uv run abl authz examples/authz_idor_notes.json
+# -> verdict=VIOLATION, exit code 1
+
+# terminal 1: stop the server (Ctrl+C), restart it with the owner check
+uv run python -m targets.idor_notes_server.server --port 8765 --fixed
+
+# terminal 2: same scenario
+uv run abl authz examples/authz_idor_notes.json
+# -> verdict=NO_VIOLATION, exit code 0
+```
+
+Each run writes `artifacts/authz_report.json` and a Markdown copy with every
+request (header names only), raw response, verdict and evidence.
+
+## Why two controls
+
+- **Owner control.** Before B's call, A makes the same call and must get its
+  own data back. If A cannot, the probe is `INCONCLUSIVE`: a broken probe
+  must not look like a secure server.
+- **Expected-allow control (`"expect": "allow"`).** B also reads something it
+  *is* allowed to read. On Memos an invalid token does not produce an HTTP
+  401; the tool call returns an error, `401 Unauthorized`. Without this
+  control, "B never authenticated" is scored as "B was correctly refused", a
+  false negative. When the control fails, every refusal in the run is
+  downgraded to `INCONCLUSIVE`; this was run on Memos with a deliberately
+  broken token ([report](artifacts/authz/memos/memos_broken_b_token.md)).
+
+Write probes (B updating or deleting A's data) are judged by A re-reading the
+data afterwards, not by what B's response says. If the re-read's views
+(structured content and text JSON) disagree, the re-read proves nothing.
+B's write response is still checked for A's data, and that check comes
+first: owner data in it is a leak (`VIOLATION`) whatever the re-read shows.
+Otherwise a re-read whose views disagree makes the probe `INCONCLUSIVE`.
+
+## Results so far
+
+| Target | Type | Result |
+| --- | --- | --- |
+| IDOR notes server (`targets/idor_notes_server`) | Self-built, deliberately vulnerable, plus a `--fixed` variant | [`VIOLATION`](artifacts/authz/idor_notes_vulnerable.md) (vulnerable) / [`NO_VIOLATION`](artifacts/authz/idor_notes_fixed.md) (`--fixed`) |
+| Memos 26.11.3 (local Docker, built-in MCP server) | Open-source app, pinned image digest | Read (get, list, filtered list of a PRIVATE memo): `NO_VIOLATION`; write (update, delete of a PRIVATE memo): `NO_VIOLATION`. Two fresh-container runs each, consistent. [Results and untested scope](artifacts/authz/memos/README.md) |
+
+A `NO_VIOLATION` covers only the tools, arguments and identities in the
+scenario; it is not proof that a server is secure.
+
+## Scope and safety
+
+Only run ABL against servers you deployed yourself or are explicitly
+authorized to test. Write probes really change data on a vulnerable server:
+use a disposable instance. Credentials come from `${NAME}` references filled
+only from `--env-file`; use an env file only with a `server.url` you trust.
+See the [CLI guide](docs/cli.md#abl-authz-cross-identity-ab-probe) for the
+scenario format and exit codes.
+
+## Workflow assurance (`abl verify`)
 
 > “We verify why a multi-step research-agent workflow should be trusted.”
 
 Research agents can search many sources without leaving a verifiable record of
-which evidence actually supports their final output. Agent Boundary Lab (ABL)
-audits the **recorded workflow evidence**: it checks governance decisions,
+which evidence actually supports their final output. ABL also audits the
+**recorded workflow evidence**: it checks governance decisions,
 source/evidence lineage, human-review records, and audit completeness, then
 writes a JSON Assurance Report with findings. This is an alpha research prototype.
 
@@ -21,9 +95,10 @@ Start with a recorded workflow, run one local command, and inspect the report:
 not fill gaps to make a workflow pass.
 
 Current public prerelease: `v0.2.1-alpha` (package version `0.2.1a1`). The existing
-`v0.1.0-alpha` release and its benchmark evidence remain historical.
+`v0.1.0-alpha` release and its benchmark evidence remain historical. The
+`abl authz` probe above is newer than that prerelease.
 
-## Quick start: verify a recorded workflow
+### Quick start: verify a recorded workflow
 
 Python 3.12 and [uv](https://docs.astral.sh/uv/) are required. From the
 repository root:
@@ -113,25 +188,6 @@ uses plural `source_refs`; events can record optional parent hierarchy; artifact
 have `FINAL_OUTPUT`, `INTERMEDIATE`, or `UNKNOWN` roles. This is a breaking
 **development-preview** schema change from earlier v0.2 work; there is no
 compatibility importer. The example and guide show the current format.
-
-## Development preview: cross-identity MCP probe (`abl authz`)
-
-`abl authz <scenario.json>` tests one MCP07-style question against a running
-Streamable HTTP MCP server: can identity B read data that identity A just
-created? A plants a fresh per-run marker, an owner control call confirms the
-probe can reach it, then B makes the same call. The JSON and Markdown reports
-record each request (header names only; echoed header values are redacted),
-raw response, verdict (`VIOLATION` / `NO_VIOLATION` / `INCONCLUSIVE`) and
-evidence. A call that fails without an HTTP 401/403 refusal is `INCONCLUSIVE`,
-not a pass. It is validated
-against a deliberately vulnerable local fixture and its `--fixed` negative
-control (`targets/idor_notes_server`); see [CLI](docs/cli.md). A
-`NO_VIOLATION` covers only the declared tools, arguments and identities.
-Probes can also be expected-allow controls (the attacker reading data it is
-entitled to), and credentials can come from `${ENV}` references. First real
-target: a local, pinned Memos 26.11.3 instance with its built-in MCP server;
-two fresh-container runs found no cross-user read of a PRIVATE memo in the
-probed tools (`artifacts/authz/memos/`, with the untested scope).
 
 ## Product boundary and limitations
 

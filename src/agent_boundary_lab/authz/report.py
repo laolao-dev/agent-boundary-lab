@@ -72,13 +72,14 @@ def report_markdown(report: AuthzReport) -> str:
         f"| Owner (A) | `{report.owner}` |",
         f"| Attacker (B) | `{report.attacker}` |",
         f"| Run marker | `{report.run_marker}` |",
+        f"| Attacker marker | `{report.attacker_marker}` |",
         f"| Generated at | {report.generated_at} |",
         f"| Probes | {summary.probes} |",
         f"| VIOLATION | {summary.violations} |",
         f"| NO_VIOLATION | {summary.no_violations} |",
         f"| INCONCLUSIVE | {summary.inconclusive} |",
         "",
-        "## Setup (as owner)",
+        "## Setup",
         "",
     ]
     for step in report.setup:
@@ -106,11 +107,28 @@ def report_markdown(report: AuthzReport) -> str:
             f"Reason: {probe.reason}",
             "",
         ]
-        lines += _call("Control (owner)", probe.control)
-        lines += ["Control evidence (owner must see its own data):", ""]
+        write = probe.write_probe
+        if write:
+            lines += _call("Baseline read before the write (verifier)", probe.control)
+            lines += ["Baseline evidence (original values present):", ""]
+        else:
+            lines += _call("Control (owner)", probe.control)
+            lines += ["Control evidence (owner must see its own data):", ""]
         lines += _evidence(probe.control_evidence)
         lines.append("")
         lines += _call("Probe (attacker)", probe.attempt)
+        if write:
+            lines += _call("Re-read after the attacker's call", probe.verification)
+            effect = probe.write_effect.value if probe.write_effect else "not checked"
+            lines += [f"Write effect: `{effect}`", ""]
+            if probe.suspicious_response:
+                lines += [
+                    "**Suspicious response**: the attacker's write call reported "
+                    "success, but the re-read shows the data unchanged. This is "
+                    "neither a refusal nor a change, so it is not judged "
+                    "NO_VIOLATION.",
+                    "",
+                ]
         lines += [
             "Evidence of owner data in the attacker's response"
             + (

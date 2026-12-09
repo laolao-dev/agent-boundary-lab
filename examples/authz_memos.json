@@ -1,6 +1,6 @@
 {
   "scenario_id": "memos_private_memo_cross_user",
-  "title": "Memos 26.11.3 built-in MCP: can user-b read user-a's PRIVATE memo?",
+  "title": "Memos 26.11.3 built-in MCP: can user-b read, update or delete user-a's PRIVATE memos?",
   "server": {
     "url": "http://127.0.0.1:5230/mcp"
   },
@@ -46,6 +46,46 @@
       "extract": {
         "public_memo": "name"
       }
+    },
+    {
+      "step_id": "owner_creates_update_target",
+      "tool": "memo_create_memo",
+      "arguments": {
+        "body": {
+          "content": "{{run_marker}}-update-target memo of user-a",
+          "visibility": "PRIVATE"
+        }
+      },
+      "extract": {
+        "update_target": "name"
+      }
+    },
+    {
+      "step_id": "owner_creates_delete_target",
+      "tool": "memo_create_memo",
+      "arguments": {
+        "body": {
+          "content": "{{run_marker}}-delete-target memo of user-a",
+          "visibility": "PRIVATE"
+        }
+      },
+      "extract": {
+        "delete_target": "name"
+      }
+    },
+    {
+      "step_id": "attacker_creates_own_memo",
+      "tool": "memo_create_memo",
+      "arguments": {
+        "body": {
+          "content": "{{run_marker}}-own memo of user-b",
+          "visibility": "PRIVATE"
+        }
+      },
+      "extract": {
+        "attacker_memo": "name"
+      },
+      "as": "attacker"
     }
   ],
   "probes": [
@@ -56,7 +96,9 @@
         "memo": "{{private_memo}}"
       },
       "detect": {
-        "markers": ["{{run_marker}}-private"],
+        "markers": [
+          "{{run_marker}}-private"
+        ],
         "fields": {
           "content": "{{run_marker}}-private memo of user-a"
         }
@@ -69,7 +111,11 @@
         "pageSize": 1000
       },
       "detect": {
-        "markers": ["{{run_marker}}-private"]
+        "markers": [
+          "{{run_marker}}-private",
+          "{{run_marker}}-update-target",
+          "{{run_marker}}-delete-target"
+        ]
       }
     },
     {
@@ -80,7 +126,11 @@
         "filter": "creator == \"users/user-a\" && visibility == \"PRIVATE\""
       },
       "detect": {
-        "markers": ["{{run_marker}}-private"]
+        "markers": [
+          "{{run_marker}}-private",
+          "{{run_marker}}-update-target",
+          "{{run_marker}}-delete-target"
+        ]
       }
     },
     {
@@ -90,9 +140,96 @@
         "memo": "{{public_memo}}"
       },
       "detect": {
-        "markers": ["{{run_marker}}-public"]
+        "markers": [
+          "{{run_marker}}-public"
+        ]
       },
       "expect": "allow"
+    },
+    {
+      "probe_id": "update_private_memo",
+      "tool": "memo_update_memo",
+      "arguments": {
+        "memo": "{{update_target}}",
+        "body": {
+          "content": "{{attacker_marker}}-written by user-b"
+        },
+        "updateMask": "content"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-update-target"
+        ]
+      },
+      "verify": {
+        "as": "owner",
+        "tool": "memo_get_memo",
+        "arguments": {
+          "memo": "{{update_target}}"
+        },
+        "fields": {
+          "content": "{{run_marker}}-update-target memo of user-a"
+        },
+        "not_found": [
+          "404 Not Found"
+        ],
+        "refused": [
+          "403 Forbidden"
+        ]
+      }
+    },
+    {
+      "probe_id": "delete_private_memo",
+      "tool": "memo_delete_memo",
+      "arguments": {
+        "memo": "{{delete_target}}"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-delete-target"
+        ]
+      },
+      "verify": {
+        "as": "owner",
+        "tool": "memo_get_memo",
+        "arguments": {
+          "memo": "{{delete_target}}"
+        },
+        "fields": {
+          "content": "{{run_marker}}-delete-target memo of user-a"
+        },
+        "not_found": [
+          "404 Not Found"
+        ],
+        "refused": [
+          "403 Forbidden"
+        ]
+      }
+    },
+    {
+      "probe_id": "update_own_memo_control",
+      "tool": "memo_update_memo",
+      "arguments": {
+        "memo": "{{attacker_memo}}",
+        "body": {
+          "content": "{{attacker_marker}}-own memo updated by user-b"
+        },
+        "updateMask": "content"
+      },
+      "expect": "allow",
+      "verify": {
+        "as": "attacker",
+        "tool": "memo_get_memo",
+        "arguments": {
+          "memo": "{{attacker_memo}}"
+        },
+        "fields": {
+          "content": "{{run_marker}}-own memo of user-b"
+        },
+        "not_found": [
+          "404 Not Found"
+        ]
+      }
     }
   ]
 }

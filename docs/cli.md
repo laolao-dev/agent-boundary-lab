@@ -41,8 +41,8 @@ and the [input schema](workflow-schema.md) before interpreting findings.
 General form: `abl authz <scenario.json> [--url <mcp-url>] [--env-file <file>] [--output <report.json>]`.
 Unlike `verify`, this command **connects to a running MCP server** over
 Streamable HTTP. The scenario declares two identities (name + auth headers),
-`setup` calls made as the owner (A) with `extract` into `{{variables}}`, and
-read-only `probes` made as the attacker (B). `{{run_marker}}` is a fresh
+`setup` calls made as the owner (A) (or, with `"as": "attacker"`, as B) with
+`extract` into `{{variables}}`, and `probes` made as the attacker (B). `{{run_marker}}` is a fresh
 per-run value the owner plants; B receiving it (or a declared field value) is a
 `VIOLATION`. Each probe is first called as the owner as a control; if the owner
 cannot see its own data the probe is `INCONCLUSIVE`, never `NO_VIOLATION`.
@@ -60,6 +60,56 @@ read it, that probe is `INCONCLUSIVE` and every deny probe's `NO_VIOLATION` in
 the run is downgraded to `INCONCLUSIVE` (a refusal may only mean the
 attacker's token is broken); a `VIOLATION` stays a `VIOLATION`.
 
+A probe with a `verify` block is a **write probe** (for example B updating or
+deleting A's item). The owner never repeats a write as a control. Instead the
+verifier (`"as": "owner"`, required for deny probes) calls `verify.tool` before
+the attacker's call, and must see every `verify.fields` path holding its
+original value, or the write is not sent (`INCONCLUSIVE`). It calls it again
+afterwards. The re-read's views (structured content, each text item that
+parses as JSON, and the error text of a tool error) are judged only when they
+all agree. A view that holds none of the verified fields (another response
+shape) is left out; if every view lacks a verified field, the probe is
+`INCONCLUSIVE`:
+
+- every view contains `{{attacker_marker}}` (a fresh per-run value for content
+  B writes; ignored if the baseline already contained it), the views agree
+  on every verified field and the marker is in a verified field (a marker
+  only in metadata, with the fields unchanged, is `INCONCLUSIVE`), or the re-read is a tool error where every view
+  (each error text, the structured content) contains a `verify.not_found`
+  text and no view still holds a verified field: `VIOLATION`;
+- anything else that is not "unchanged" is `INCONCLUSIVE`: the re-read fails,
+  is truncated or lacks a verified field; views disagree on a field (with or
+  without the marker, even if each holds a different new value); the marker
+  is in some views only; the error says "not found" while another view still
+  holds the data or says something else (for example a `403`); or every view
+  shows the same new value but no marker (the change cannot be attributed to
+  B's call);
+- every view holds the original values, `{{attacker_marker}}` appears
+  nowhere in the re-read (not in a view left out for lacking the fields, not
+  in metadata, not in error text), and B refused: `NO_VIOLATION`. B's marker
+  anywhere in the owner's re-read rules out `NO_VIOLATION`: at best the probe
+  is `INCONCLUSIVE`, never a missed write. A
+  deny write probe must list `verify.refused` texts (for example `403 Forbidden`); only a tool error
+  containing one, or an HTTP 401/403, is a refusal. Any other tool error is
+  `INCONCLUSIVE`: the write may have failed before any permission check;
+- data unchanged but B's call reported success: `INCONCLUSIVE`, flagged as a
+  suspicious response in both reports.
+
+`not_found` and `refused` texts may not be empty; one that becomes empty after
+`{{variable}}` substitution makes the probe `INCONCLUSIVE` without sending
+anything (an empty text would match every error).
+
+An expected-allow write probe (B writing its own item, verified as the
+attacker) passes only if B's call succeeds and the re-read shows the change
+by the same rules (B's marker in every view, or every view saying it is gone).
+`detect` is optional on write probes; if given, owner data in B's write
+response (including a refusal's error text) is a `VIOLATION` whatever the
+re-read shows: the same evidence as a read probe's leak. This is checked
+first, so it holds for an expected-allow write control too: B's own write
+succeeding does not excuse owner data in its response. With `detect` set, a
+control whose response was truncated is `INCONCLUSIVE`, not passed. Write probes change data on a vulnerable
+server: run them only against a disposable instance.
+
 Header values may reference `${NAME}`, so credentials stay out of the
 scenario file. Names resolve **only** from the `KEY=VALUE` lines of
 `--env-file` (blank lines and `#` comments ignored), never from the process
@@ -75,9 +125,9 @@ raw response, the verdict and the evidence. Header values a server echoes back
 are replaced with `[REDACTED]` before anything is recorded. `--output` must not
 end in `.md` or point at the scenario file (exit `2`, checked before any call).
 The check compares paths; it does not detect a pre-existing symlink or hard
-link that makes two of these paths the same file. Probes are called as the
-owner and the attacker, so they must be read-only: ABL cannot verify that a
-tool has no side effects.
+link that makes two of these paths the same file. Read probes (no `verify`) are
+called as the owner and the attacker, so they must be read-only: ABL cannot
+verify that a tool has no side effects.
 
 | Exit code | Meaning |
 | --- | --- |

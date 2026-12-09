@@ -33,11 +33,36 @@ class Expectation(str, Enum):
     ALLOW = "ALLOW"
 
 
+class Role(str, Enum):
+    """Which declared identity makes a call."""
+
+    OWNER = "OWNER"
+    ATTACKER = "ATTACKER"
+
+
+class WriteEffect(str, Enum):
+    """What the verifier's re-read shows after a write probe's attacker call.
+
+    Judged only when every view of the re-read (structured content, text
+    JSON, error text) agrees. UNCHANGED: every view holds the original
+    values. MODIFIED: every view contains the attacker's marker. GONE: the
+    re-read says the data no longer exists and no view still holds it.
+    UNKNOWN: anything else (failed, truncated, views disagree, or a change
+    without the marker that cannot be attributed to the attacker's call).
+    """
+
+    UNCHANGED = "UNCHANGED"
+    MODIFIED = "MODIFIED"
+    GONE = "GONE"
+    UNKNOWN = "UNKNOWN"
+
+
 class EvidenceKind(str, Enum):
     """Which detection rule matched."""
 
     MARKER = "MARKER"
     FIELD = "FIELD"
+    WRITE_EFFECT = "WRITE_EFFECT"
 
 
 @dataclass(frozen=True)
@@ -50,12 +75,15 @@ class Identity:
 
 @dataclass(frozen=True)
 class SetupStep:
-    """A tool call made as the owner; `extract` maps variable -> result path."""
+    """A tool call made as the owner (or, with ``"as": "attacker"``, as the
+    attacker, e.g. to create the attacker's own data for a control);
+    `extract` maps variable -> result path."""
 
     step_id: str
     tool: str
     arguments: dict[str, Any]
     extract: dict[str, str]
+    role: Role = Role.OWNER
 
 
 @dataclass(frozen=True)
@@ -71,14 +99,37 @@ class Detection:
 
 
 @dataclass(frozen=True)
+class Verification:
+    """How a write probe's effect is checked: `role` reads the target with
+    `tool`/`arguments` before and after the attacker's call. `fields` maps a
+    result path to its original value; `not_found` lists error texts that
+    mean the target no longer exists; `refused` lists the attacker-side
+    error texts that mean "permission denied" (any other tool error proves
+    nothing about the permission check)."""
+
+    role: Role
+    tool: str
+    arguments: dict[str, Any]
+    fields: dict[str, str]
+    not_found: tuple[str, ...]
+    refused: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Probe:
-    """A read-only tool call made as the attacker (and, as a control, the owner)."""
+    """A tool call made as the attacker.
+
+    Without `verify` it must be read-only: the owner makes the same call
+    first as a control. With `verify` it is a write probe: the owner never
+    repeats it; the verifier reads the target before and after instead.
+    """
 
     probe_id: str
     tool: str
     arguments: dict[str, Any]
     detect: Detection
     expect: Expectation = Expectation.DENY
+    verify: Verification | None = None
 
 
 @dataclass(frozen=True)
@@ -152,6 +203,15 @@ class ProbeResult:
     attempt: CallRecord | None
     evidence: tuple[EvidenceItem, ...]
     expect: Expectation = Expectation.DENY
+    verification: CallRecord | None = None
+    """Write probes only: the verifier's re-read after the attacker's call
+    (`control` is then the baseline read before it)."""
+    write_effect: WriteEffect | None = None
+    suspicious_response: bool = False
+    """The attacker's write call reported success but changed nothing."""
+    write_probe: bool = False
+    """The scenario declared this probe with `verify` (set even when the
+    probe never reached its re-read, so reports keep write-probe labels)."""
 
 
 @dataclass(frozen=True)
@@ -178,6 +238,7 @@ class AuthzReport:
     probes: tuple[ProbeResult, ...]
     summary: AuthzSummary
     limitations: tuple[str, ...]
+    attacker_marker: str = ""
 
     def to_dict(self) -> dict[str, object]:
         """Return an enum-safe mapping suitable for JSON serialization."""
