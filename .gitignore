@@ -34,3 +34,6 @@ artifacts/authz_report.md
 Thumbs.db
 Desktop.ini
 
+
+# Local drafts for posts and articles; written by hand, never committed
+drafts/
