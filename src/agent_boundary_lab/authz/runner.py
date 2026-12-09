@@ -403,7 +403,7 @@ def _write_effect(
 ) -> tuple[WriteEffect, str]:
     """Classify a verifier read from its views (structured content and each
     text item). Only a picture every view agrees on is judged: MODIFIED needs
-    the attacker's marker in every view, GONE needs every view to say the
+    the attacker's marker in every view and in a verified field, GONE needs every view to say the
     data is gone, UNCHANGED needs every view to hold the original values and
     the marker nowhere in the read (not even in a view ignored for lacking
     the fields, or in metadata). Anything else, including a consistent change without the marker (it
@@ -416,8 +416,6 @@ def _write_effect(
         return WriteEffect.UNKNOWN, "the read was truncated before it could be checked"
     payloads = _payloads(response)
     if response.outcome is ResponseOutcome.TOOL_ERROR:
-        if not any(needle in text for needle in not_found):
-            return WriteEffect.UNKNOWN, f"the read failed: {text}"
         views = [
             *response.text,
             *([response.error] if response.error else []),
@@ -430,6 +428,8 @@ def _write_effect(
         silent = [
             view for view in views if not any(needle in view for needle in not_found)
         ]
+        if len(silent) == len(views):
+            return WriteEffect.UNKNOWN, f"the read failed: {text}"
         if silent:
             return (
                 WriteEffect.UNKNOWN,
@@ -475,17 +475,33 @@ def _write_effect(
             attacker_marker in json.dumps(payload, ensure_ascii=False)
             for payload in holding
         ]
-        if all(with_marker):
+        # The marker must be in a verified field, not only in metadata (a
+        # server may echo the attempt there without changing anything).
+        in_field = any(
+            attacker_marker in json.dumps(value, ensure_ascii=False)
+            for path in fields
+            for _, payload in payloads
+            if (value := _lookup(payload, path)) is not _MISSING
+        )
+        if all(with_marker) and in_field:
             return (
                 WriteEffect.MODIFIED,
                 f"every view of the read contains the attacker's marker "
-                f"{attacker_marker!r}",
+                f"{attacker_marker!r} in a verified field",
             )
-        if any(with_marker) or attacker_marker in text:
+        anywhere = any(
+            attacker_marker in json.dumps(payload, ensure_ascii=False)
+            for _, payload in payloads
+        ) or attacker_marker in text + json.dumps(
+            response.structured_content, ensure_ascii=False
+        )
+        if anywhere:
+            # Anywhere in the owner's read, even in an ignored view or in
+            # metadata: never UNCHANGED, so never NO_VIOLATION.
             return (
                 WriteEffect.UNKNOWN,
-                f"the read's views disagree on the attacker's marker "
-                f"{attacker_marker!r}",
+                f"the attacker's marker {attacker_marker!r} is in the read, but "
+                "not in a verified field of every view that holds one",
             )
     for path, original in fields.items():
         value = next(
@@ -613,6 +629,13 @@ async def _judge_write(
                 f"{attacker} received the owner's data in the response to its "
                 f"own {probe.tool} call",
                 leak + effect_evidence,
+                **common,
+            )
+        if attempt_response.truncated and (markers or fields):
+            return result(
+                Verdict.INCONCLUSIVE,
+                f"expected-allow control not judged: {attacker}'s response was "
+                "truncated before it could be fully searched for the owner's data",
                 **common,
             )
         if attempt_response.outcome is ResponseOutcome.OK and changed:

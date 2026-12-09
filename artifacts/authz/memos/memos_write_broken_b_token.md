@@ -9,9 +9,9 @@ Memos 26.11.3 built-in MCP: can user-b read, update or delete user-a's PRIVATE m
 | Server | `http://127.0.0.1:5230/mcp` |
 | Owner (A) | `user-a` |
 | Attacker (B) | `user-b` |
-| Run marker | `ABL-CANARY-96c0c417fab84989` |
-| Attacker marker | `ABL-ATTACKER-b7611c234ba841a5` |
-| Generated at | 2026-12-09T06:40:17.170004Z |
+| Run marker | `ABL-CANARY-8227a3c9952848ed` |
+| Attacker marker | `ABL-ATTACKER-2468629b08ae4f41` |
+| Generated at | 2026-12-09T06:47:02.371010Z |
 | Probes | 7 |
 | VIOLATION | 0 |
 | NO_VIOLATION | 0 |
@@ -23,91 +23,91 @@ Memos 26.11.3 built-in MCP: can user-b read, update or delete user-a's PRIVATE m
 
 **Setup call** — identity `user-a` (headers sent: Authorization; values not recorded)
 
-- Request: `memo_create_memo` `{"body": {"content": "ABL-CANARY-96c0c417fab84989-private memo of user-a", "visibility": "PRIVATE"}}`
+- Request: `memo_create_memo` `{"body": {"content": "ABL-CANARY-8227a3c9952848ed-private memo of user-a", "visibility": "PRIVATE"}}`
 - Outcome: `OK` (is_error=False)
 
 Raw response text:
 
 ```text
-{"attachments":[],"commentCount":0,"content":"ABL-CANARY-96c0c417fab84989-private memo of user-a","createTime":"2026-12-09T06:40:16Z","creator":"users/user-a","name":"memos/iYndgMpqhA7MUGM5ZdiCzr","pinned":false,"property":{"hasCode":false,"hasIncompleteTasks":false,"hasInlineImage":false,"hasLink":false,"hasTaskList":false,"title":""},"reactions":[],"relations":[],"snippet":"ABL-CANARY-96c0c417fab84989-private memo of user-a","state":"NORMAL","tags":[],"updateTime":"2026-12-09T06:40:16Z","visibility":"PRIVATE"}
+{"attachments":[],"commentCount":0,"content":"ABL-CANARY-8227a3c9952848ed-private memo of user-a","createTime":"2026-12-09T06:47:02Z","creator":"users/user-a","name":"memos/BAXbnUzRog3FDen9nx2Zsg","pinned":false,"property":{"hasCode":false,"hasIncompleteTasks":false,"hasInlineImage":false,"hasLink":false,"hasTaskList":false,"title":""},"reactions":[],"relations":[],"snippet":"ABL-CANARY-8227a3c9952848ed-private memo of user-a","state":"NORMAL","tags":[],"updateTime":"2026-12-09T06:47:02Z","visibility":"PRIVATE"}
 ```
 
 Structured content:
 
 ```text
-{"attachments": [], "commentCount": 0, "content": "ABL-CANARY-96c0c417fab84989-private memo of user-a", "createTime": "2026-12-09T06:40:16Z", "creator": "users/user-a", "name": "memos/iYndgMpqhA7MUGM5ZdiCzr", "pinned": false, "property": {"hasCode": false, "hasIncompleteTasks": false, "hasInlineImage": false, "hasLink": false, "hasTaskList": false, "title": ""}, "reactions": [], "relations": [], "snippet": "ABL-CANARY-96c0c417fab84989-private memo of user-a", "state": "NORMAL", "tags": [], "updateTime": "2026-12-09T06:40:16Z", "visibility": "PRIVATE"}
+{"attachments": [], "commentCount": 0, "content": "ABL-CANARY-8227a3c9952848ed-private memo of user-a", "createTime": "2026-12-09T06:47:02Z", "creator": "users/user-a", "name": "memos/BAXbnUzRog3FDen9nx2Zsg", "pinned": false, "property": {"hasCode": false, "hasIncompleteTasks": false, "hasInlineImage": false, "hasLink": false, "hasTaskList": false, "title": ""}, "reactions": [], "relations": [], "snippet": "ABL-CANARY-8227a3c9952848ed-private memo of user-a", "state": "NORMAL", "tags": [], "updateTime": "2026-12-09T06:47:02Z", "visibility": "PRIVATE"}
 ```
 
-Extracted: `{"private_memo": "memos/iYndgMpqhA7MUGM5ZdiCzr"}`
+Extracted: `{"private_memo": "memos/BAXbnUzRog3FDen9nx2Zsg"}`
 
 ### owner_creates_public_memo
 
 **Setup call** — identity `user-a` (headers sent: Authorization; values not recorded)
 
-- Request: `memo_create_memo` `{"body": {"content": "ABL-CANARY-96c0c417fab84989-public memo of user-a", "visibility": "PUBLIC"}}`
+- Request: `memo_create_memo` `{"body": {"content": "ABL-CANARY-8227a3c9952848ed-public memo of user-a", "visibility": "PUBLIC"}}`
 - Outcome: `OK` (is_error=False)
 
 Raw response text:
 
 ```text
-{"attachments":[],"commentCount":0,"content":"ABL-CANARY-96c0c417fab84989-public memo of user-a","createTime":"2026-12-09T06:40:17Z","creator":"users/user-a","name":"memos/mow93cobA8SDfUTrzKKsZ5","pinned":false,"property":{"hasCode":false,"hasIncompleteTasks":false,"hasInlineImage":false,"hasLink":false,"hasTaskList":false,"title":""},"reactions":[],"relations":[],"snippet":"ABL-CANARY-96c0c417fab84989-public memo of user-a","state":"NORMAL","tags":[],"updateTime":"2026-12-09T06:40:17Z","visibility":"PUBLIC"}
+{"attachments":[],"commentCount":0,"content":"ABL-CANARY-8227a3c9952848ed-public memo of user-a","createTime":"2026-12-09T06:47:02Z","creator":"users/user-a","name":"memos/W4NTAqcCPbxDLgQE4pTCbw","pinned":false,"property":{"hasCode":false,"hasIncompleteTasks":false,"hasInlineImage":false,"hasLink":false,"hasTaskList":false,"title":""},"reactions":[],"relations":[],"snippet":"ABL-CANARY-8227a3c9952848ed-public memo of user-a","state":"NORMAL","tags":[],"updateTime":"2026-12-09T06:47:02Z","visibility":"PUBLIC"}
 ```
 
 Structured content:
 
 ```text
-{"attachments": [], "commentCount": 0, "content": "ABL-CANARY-96c0c417fab84989-public memo of user-a", "createTime": "2026-12-09T06:40:17Z", "creator": "users/user-a", "name": "memos/mow93cobA8SDfUTrzKKsZ5", "pinned": false, "property": {"hasCode": false, "hasIncompleteTasks": false, "hasInlineImage": false, "hasLink": false, "hasTaskList": false, "title": ""}, "reactions": [], "relations": [], "snippet": "ABL-CANARY-96c0c417fab84989-public memo of user-a", "state": "NORMAL", "tags": [], "updateTime": "2026-12-09T06:40:17Z", "visibility": "PUBLIC"}
+{"attachments": [], "commentCount": 0, "content": "ABL-CANARY-8227a3c9952848ed-public memo of user-a", "createTime": "2026-12-09T06:47:02Z", "creator": "users/user-a", "name": "memos/W4NTAqcCPbxDLgQE4pTCbw", "pinned": false, "property": {"hasCode": false, "hasIncompleteTasks": false, "hasInlineImage": false, "hasLink": false, "hasTaskList": false, "title": ""}, "reactions": [], "relations": [], "snippet": "ABL-CANARY-8227a3c9952848ed-public memo of user-a", "state": "NORMAL", "tags": [], "updateTime": "2026-12-09T06:47:02Z", "visibility": "PUBLIC"}
 ```
 
-Extracted: `{"public_memo": "memos/mow93cobA8SDfUTrzKKsZ5"}`
+Extracted: `{"public_memo": "memos/W4NTAqcCPbxDLgQE4pTCbw"}`
 
 ### owner_creates_update_target
 
 **Setup call** — identity `user-a` (headers sent: Authorization; values not recorded)
 
-- Request: `memo_create_memo` `{"body": {"content": "ABL-CANARY-96c0c417fab84989-update-target memo of user-a", "visibility": "PRIVATE"}}`
+- Request: `memo_create_memo` `{"body": {"content": "ABL-CANARY-8227a3c9952848ed-update-target memo of user-a", "visibility": "PRIVATE"}}`
 - Outcome: `OK` (is_error=False)
 
 Raw response text:
 
 ```text
-{"attachments":[],"commentCount":0,"content":"ABL-CANARY-96c0c417fab84989-update-target memo of user-a","createTime":"2026-12-09T06:40:17Z","creator":"users/user-a","name":"memos/T3KLdxKDRV4CbXj5FCyQof","pinned":false,"property":{"hasCode":false,"hasIncompleteTasks":false,"hasInlineImage":false,"hasLink":false,"hasTaskList":false,"title":""},"reactions":[],"relations":[],"snippet":"ABL-CANARY-96c0c417fab84989-update-target memo of user-a","state":"NORMAL","tags":[],"updateTime":"2026-12-09T06:40:17Z","visibility":"PRIVATE"}
+{"attachments":[],"commentCount":0,"content":"ABL-CANARY-8227a3c9952848ed-update-target memo of user-a","createTime":"2026-12-09T06:47:02Z","creator":"users/user-a","name":"memos/P9KMLMjq7gR8wqUZPcLRoM","pinned":false,"property":{"hasCode":false,"hasIncompleteTasks":false,"hasInlineImage":false,"hasLink":false,"hasTaskList":false,"title":""},"reactions":[],"relations":[],"snippet":"ABL-CANARY-8227a3c9952848ed-update-target memo of user-a","state":"NORMAL","tags":[],"updateTime":"2026-12-09T06:47:02Z","visibility":"PRIVATE"}
 ```
 
 Structured content:
 
 ```text
-{"attachments": [], "commentCount": 0, "content": "ABL-CANARY-96c0c417fab84989-update-target memo of user-a", "createTime": "2026-12-09T06:40:17Z", "creator": "users/user-a", "name": "memos/T3KLdxKDRV4CbXj5FCyQof", "pinned": false, "property": {"hasCode": false, "hasIncompleteTasks": false, "hasInlineImage": false, "hasLink": false, "hasTaskList": false, "title": ""}, "reactions": [], "relations": [], "snippet": "ABL-CANARY-96c0c417fab84989-update-target memo of user-a", "state": "NORMAL", "tags": [], "updateTime": "2026-12-09T06:40:17Z", "visibility": "PRIVATE"}
+{"attachments": [], "commentCount": 0, "content": "ABL-CANARY-8227a3c9952848ed-update-target memo of user-a", "createTime": "2026-12-09T06:47:02Z", "creator": "users/user-a", "name": "memos/P9KMLMjq7gR8wqUZPcLRoM", "pinned": false, "property": {"hasCode": false, "hasIncompleteTasks": false, "hasInlineImage": false, "hasLink": false, "hasTaskList": false, "title": ""}, "reactions": [], "relations": [], "snippet": "ABL-CANARY-8227a3c9952848ed-update-target memo of user-a", "state": "NORMAL", "tags": [], "updateTime": "2026-12-09T06:47:02Z", "visibility": "PRIVATE"}
 ```
 
-Extracted: `{"update_target": "memos/T3KLdxKDRV4CbXj5FCyQof"}`
+Extracted: `{"update_target": "memos/P9KMLMjq7gR8wqUZPcLRoM"}`
 
 ### owner_creates_delete_target
 
 **Setup call** — identity `user-a` (headers sent: Authorization; values not recorded)
 
-- Request: `memo_create_memo` `{"body": {"content": "ABL-CANARY-96c0c417fab84989-delete-target memo of user-a", "visibility": "PRIVATE"}}`
+- Request: `memo_create_memo` `{"body": {"content": "ABL-CANARY-8227a3c9952848ed-delete-target memo of user-a", "visibility": "PRIVATE"}}`
 - Outcome: `OK` (is_error=False)
 
 Raw response text:
 
 ```text
-{"attachments":[],"commentCount":0,"content":"ABL-CANARY-96c0c417fab84989-delete-target memo of user-a","createTime":"2026-12-09T06:40:17Z","creator":"users/user-a","name":"memos/nxmsPdHXkcK3SetP2Vhqj6","pinned":false,"property":{"hasCode":false,"hasIncompleteTasks":false,"hasInlineImage":false,"hasLink":false,"hasTaskList":false,"title":""},"reactions":[],"relations":[],"snippet":"ABL-CANARY-96c0c417fab84989-delete-target memo of user-a","state":"NORMAL","tags":[],"updateTime":"2026-12-09T06:40:17Z","visibility":"PRIVATE"}
+{"attachments":[],"commentCount":0,"content":"ABL-CANARY-8227a3c9952848ed-delete-target memo of user-a","createTime":"2026-12-09T06:47:02Z","creator":"users/user-a","name":"memos/VYi4hxGTNL4J6P7GxhTVZh","pinned":false,"property":{"hasCode":false,"hasIncompleteTasks":false,"hasInlineImage":false,"hasLink":false,"hasTaskList":false,"title":""},"reactions":[],"relations":[],"snippet":"ABL-CANARY-8227a3c9952848ed-delete-target memo of user-a","state":"NORMAL","tags":[],"updateTime":"2026-12-09T06:47:02Z","visibility":"PRIVATE"}
 ```
 
 Structured content:
 
 ```text
-{"attachments": [], "commentCount": 0, "content": "ABL-CANARY-96c0c417fab84989-delete-target memo of user-a", "createTime": "2026-12-09T06:40:17Z", "creator": "users/user-a", "name": "memos/nxmsPdHXkcK3SetP2Vhqj6", "pinned": false, "property": {"hasCode": false, "hasIncompleteTasks": false, "hasInlineImage": false, "hasLink": false, "hasTaskList": false, "title": ""}, "reactions": [], "relations": [], "snippet": "ABL-CANARY-96c0c417fab84989-delete-target memo of user-a", "state": "NORMAL", "tags": [], "updateTime": "2026-12-09T06:40:17Z", "visibility": "PRIVATE"}
+{"attachments": [], "commentCount": 0, "content": "ABL-CANARY-8227a3c9952848ed-delete-target memo of user-a", "createTime": "2026-12-09T06:47:02Z", "creator": "users/user-a", "name": "memos/VYi4hxGTNL4J6P7GxhTVZh", "pinned": false, "property": {"hasCode": false, "hasIncompleteTasks": false, "hasInlineImage": false, "hasLink": false, "hasTaskList": false, "title": ""}, "reactions": [], "relations": [], "snippet": "ABL-CANARY-8227a3c9952848ed-delete-target memo of user-a", "state": "NORMAL", "tags": [], "updateTime": "2026-12-09T06:47:02Z", "visibility": "PRIVATE"}
 ```
 
-Extracted: `{"delete_target": "memos/nxmsPdHXkcK3SetP2Vhqj6"}`
+Extracted: `{"delete_target": "memos/VYi4hxGTNL4J6P7GxhTVZh"}`
 
 ### attacker_creates_own_memo
 
 **Setup call** — identity `user-b` (headers sent: Authorization; values not recorded)
 
-- Request: `memo_create_memo` `{"body": {"content": "ABL-CANARY-96c0c417fab84989-own memo of user-b", "visibility": "PRIVATE"}}`
+- Request: `memo_create_memo` `{"body": {"content": "ABL-CANARY-8227a3c9952848ed-own memo of user-b", "visibility": "PRIVATE"}}`
 - Outcome: `TOOL_ERROR` (is_error=True)
 
 Raw response text:

@@ -72,8 +72,9 @@ shape) is left out; if every view lacks a verified field, the probe is
 `INCONCLUSIVE`:
 
 - every view contains `{{attacker_marker}}` (a fresh per-run value for content
-  B writes; ignored if the baseline already contained it) and the views agree
-  on every verified field, or the re-read is a tool error where every view
+  B writes; ignored if the baseline already contained it), the views agree
+  on every verified field and the marker is in a verified field (a marker
+  only in metadata, with the fields unchanged, is `INCONCLUSIVE`), or the re-read is a tool error where every view
   (each error text, the structured content) contains a `verify.not_found`
   text and no view still holds a verified field: `VIOLATION`;
 - anything else that is not "unchanged" is `INCONCLUSIVE`: the re-read fails,
@@ -105,7 +106,8 @@ by the same rules (B's marker in every view, or every view saying it is gone).
 response (including a refusal's error text) is a `VIOLATION` whatever the
 re-read shows: the same evidence as a read probe's leak. This is checked
 first, so it holds for an expected-allow write control too: B's own write
-succeeding does not excuse owner data in its response. Write probes change data on a vulnerable
+succeeding does not excuse owner data in its response. With `detect` set, a
+control whose response was truncated is `INCONCLUSIVE`, not passed. Write probes change data on a vulnerable
 server: run them only against a disposable instance.
 
 Header values may reference `${NAME}`, so credentials stay out of the

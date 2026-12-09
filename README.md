@@ -50,9 +50,10 @@ request (header names only), raw response, verdict and evidence.
 
 Write probes (B updating or deleting A's data) are judged by A re-reading the
 data afterwards, not by what B's response says. If the re-read's views
-(structured content and text JSON) disagree, the probe is `INCONCLUSIVE`.
-B's write response is still checked for A's data: owner data in it is a
-leak (`VIOLATION`) whatever the re-read shows.
+(structured content and text JSON) disagree, the re-read proves nothing.
+B's write response is still checked for A's data, and that check comes
+first: owner data in it is a leak (`VIOLATION`) whatever the re-read shows.
+Otherwise a re-read whose views disagree makes the probe `INCONCLUSIVE`.
 
 ## Results so far
 

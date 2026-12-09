@@ -59,7 +59,7 @@ setup 阶段另外建了三条 PRIVATE 备忘录，每个写 probe 用自己单�
 - user-a 建的 `<canary>-delete-target memo of user-a`：给"删除"用；
 - **user-b 自己**建的 `<canary>-own memo of user-b`：给写操作的正向对照用（setup 步骤写了 `"as": "attacker"`）。
 
-每个写 probe 的流程是：验证方先读一次（基线，必须读到原值，否则不发写请求），B 发写请求，验证方再读一次（复读）。数据有没有被改、被删，看复读，不看 B 的返回说了什么；B 的写响应仍然用来判断 A 的数据有没有泄露（带出 A 的数据就判 `VIOLATION`，不管复读结果）。详细规则见 `targets/idor_notes_server/EXPLAIN.md` 10.3 节。复读的结构化内容和文本 JSON 必须说法一致才下结论，不一致一律 `INCONCLUSIVE`。
+每个写 probe 的流程是：验证方先读一次（基线，必须读到原值，否则不发写请求），B 发写请求，验证方再读一次（复读）。数据有没有被改、被删，看复读，不看 B 的返回说了什么；B 的写响应仍然用来判断 A 的数据有没有泄露（带出 A 的数据就判 `VIOLATION`，不管复读结果）。详细规则见 `targets/idor_notes_server/EXPLAIN.md` 10.3 节。复读的结构化内容和文本 JSON 必须说法一致才能判数据被改、被删或没变；不一致时，除非 B 的写响应已经带出了 A 的数据（那一条先判，直接 `VIOLATION`），一律 `INCONCLUSIVE`。
 
 `memos_write_run1.*`、`memos_write_run2.*` 和 `memos_write_broken_b_token.*` 是按这套规则（两份一致才判）重跑的：两次正常运行各用一个全新容器；token 写坏的那次用的是第二次运行的同一个实例，只把 B 的 token 改坏。
 

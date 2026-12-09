@@ -1328,3 +1328,70 @@ def test_marker_in_an_ignored_view_is_never_no_violation() -> None:
     )
     assert probe.verdict is Verdict.INCONCLUSIVE, probe.reason
     assert probe.write_effect is WriteEffect.UNKNOWN
+
+
+# --- round-4 review: marker anywhere, change needed, truncated control -------
+
+
+def test_marker_in_an_ignored_structured_view_is_never_no_violation() -> None:
+    # The text JSON holds the original; the structured content lacks
+    # "content" (ignored for the field) but carries B's marker in metadata.
+    # Only A's target memo gets this shape, so B's own control still passes
+    # and cannot mask the result with a downgrade.
+    probe = _update_probe(
+        lambda p: (
+            _views({"name": p["name"], "meta": {"by": ATTACKER_MARKER}}, json.dumps(p))
+            if p["content"] == f"{MARKER}-upd"
+            else _ok(p)
+        )
+    )
+    assert probe.verdict is Verdict.INCONCLUSIVE, probe.reason
+    assert probe.write_effect is WriteEffect.UNKNOWN
+    assert "proves nothing" not in probe.reason
+
+
+def test_marker_only_in_metadata_with_original_fields_is_not_a_modification() -> None:
+    # Every view echoes B's marker in metadata, but the verified field still
+    # holds the original: no change to attribute, so no VIOLATION (and, with
+    # the marker present, no NO_VIOLATION either).
+    probe = _update_probe(
+        lambda p: _views(
+            {**p, "meta": {"attempt": ATTACKER_MARKER}},
+            json.dumps({**p, "meta": {"attempt": ATTACKER_MARKER}}),
+        )
+    )
+    assert probe.verdict is Verdict.INCONCLUSIVE, probe.reason
+    assert probe.write_effect is WriteEffect.UNKNOWN
+
+
+def test_truncated_response_to_the_write_control_is_inconclusive() -> None:
+    # B's own write succeeds and the re-read sees it, but the response was
+    # cut before it could be searched for the owner's data.
+    data = _write_scenario()
+    data["probes"][2]["detect"] = {"markers": ["{{run_marker}}-upd"]}
+    fake = _MemoFake()
+    original = fake.__call__
+
+    async def truncating(identity: Identity, tool: str, arguments: dict[str, Any]):
+        response = await original(identity, tool, arguments)
+        if identity.name == "user_b" and tool == "update_memo":
+            return replace(response, truncated=True)
+        return response
+
+    report = _run_writes(truncating, data)  # type: ignore[arg-type]
+    probe = _by_id(report)["update_own_memo_control"]
+    assert probe.verdict is Verdict.INCONCLUSIVE, probe.reason
+    assert "truncated" in probe.reason
+    assert report.summary.verdict is not Verdict.NO_VIOLATION
+
+
+def test_gone_from_the_structured_error_alone() -> None:
+    # The only view is a structured error saying "not found": every view
+    # agrees the data is gone.
+    probe = _update_probe(
+        lambda p: RawResponse(
+            ResponseOutcome.TOOL_ERROR, True, (), {"code": 5, "message": NOT_FOUND}
+        )
+    )
+    assert probe.verdict is Verdict.VIOLATION, probe.reason
+    assert probe.write_effect is WriteEffect.GONE
