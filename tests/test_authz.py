@@ -1244,3 +1244,39 @@ def test_write_probes_without_a_reread_keep_write_labels(cause: str) -> None:
         assert "Control (owner)" not in section, section
         assert "Baseline read before the write" in section
         assert "Re-read after the attacker's call**: not run" in section
+
+
+def test_owner_data_in_the_attackers_write_response_is_a_violation() -> None:
+    # Same evidence as a read probe's leak: B's refusal quotes A's content,
+    # even though the re-read shows the data unchanged.
+    report = _run_writes(_MemoFake(attacker_write_error=f"403 Forbidden: {MARKER}-upd"))
+    probe = _by_id(report)["update_owner_memo"]
+    assert probe.verdict is Verdict.VIOLATION, probe.reason
+    assert probe.write_effect is WriteEffect.UNCHANGED
+    assert any(item.kind is EvidenceKind.MARKER for item in probe.evidence)
+    assert "received the owner's data" in probe.reason
+
+
+def test_view_missing_the_field_is_ignored_when_the_other_is_original() -> None:
+    # Only the structured content carries "content"; the text JSON has
+    # another shape. Judged by the view that has the field.
+    probe = _update_probe(lambda p: _views(p, json.dumps({"name": p["name"]})))
+    assert probe.verdict is Verdict.NO_VIOLATION, probe.reason
+    assert probe.write_effect is WriteEffect.UNCHANGED
+
+
+def test_view_missing_the_field_is_ignored_when_the_other_has_the_marker() -> None:
+    changed = {"content": f"{ATTACKER_MARKER}-by-b"}
+    probe = _update_probe(
+        lambda p: _views({**p, **changed}, json.dumps({"name": p["name"]}))
+    )
+    assert probe.verdict is Verdict.VIOLATION, probe.reason
+    assert probe.write_effect is WriteEffect.MODIFIED
+
+
+def test_every_view_missing_the_field_is_inconclusive() -> None:
+    probe = _update_probe(
+        lambda p: _views({"name": p["name"]}, json.dumps({"name": p["name"]}))
+    )
+    assert probe.verdict is Verdict.INCONCLUSIVE, probe.reason
+    assert probe.write_effect is WriteEffect.UNKNOWN

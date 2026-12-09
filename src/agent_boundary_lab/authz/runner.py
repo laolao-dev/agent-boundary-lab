@@ -445,9 +445,16 @@ def _write_effect(
                 f"the read's views disagree on {path!r}: {sorted(found)!r}",
             )
     if attacker_marker:
+        # A view that holds none of the verified fields says nothing about
+        # the target (another shape of response): judge by the views that do.
+        holding = [
+            payload
+            for _, payload in payloads
+            if any(_lookup(payload, path) is not _MISSING for path in fields)
+        ]
         with_marker = [
             attacker_marker in json.dumps(payload, ensure_ascii=False)
-            for _, payload in payloads
+            for payload in holding
         ]
         if all(with_marker):
             return (

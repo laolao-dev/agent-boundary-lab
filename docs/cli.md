@@ -67,7 +67,9 @@ the attacker's call, and must see every `verify.fields` path holding its
 original value, or the write is not sent (`INCONCLUSIVE`). It calls it again
 afterwards. The re-read's views (structured content, each text item that
 parses as JSON, and the error text of a tool error) are judged only when they
-all agree:
+all agree. A view that holds none of the verified fields (another response
+shape) is left out; if every view lacks a verified field, the probe is
+`INCONCLUSIVE`:
 
 - every view contains `{{attacker_marker}}` (a fresh per-run value for content
   B writes; ignored if the baseline already contained it) and the views agree
@@ -95,7 +97,8 @@ An expected-allow write probe (B writing its own item, verified as the
 attacker) passes only if B's call succeeds and the re-read shows the change
 by the same rules (B's marker in every view, or every view saying it is gone).
 `detect` is optional on write probes; if given, owner data in B's write
-response is still a `VIOLATION`. Write probes change data on a vulnerable
+response (including a refusal's error text) is a `VIOLATION` whatever the
+re-read shows: the same evidence as a read probe's leak. Write probes change data on a vulnerable
 server: run them only against a disposable instance.
 
 Header values may reference `${NAME}`, so credentials stay out of the
