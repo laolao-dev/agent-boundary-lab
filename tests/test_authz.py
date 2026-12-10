@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import importlib
 import json
 import re
 from dataclasses import replace
@@ -1128,20 +1129,52 @@ def test_write_probe_refusal_and_not_found_texts_are_validated(
         parse_scenario(data)
 
 
-def test_no_documented_command_overwrites_kept_memos_evidence() -> None:
-    # artifacts/authz/memos/ holds committed evidence; a documented run
-    # command must write elsewhere (e.g. the gitignored default output).
+def test_no_documented_command_overwrites_kept_target_evidence() -> None:
+    # artifacts/authz/<target>/ (memos, gitea, ...) holds committed evidence;
+    # a documented run command must write elsewhere (e.g. the gitignored
+    # default output). Any subdirectory counts, so a new target is covered.
+    kept = re.compile(r"--output\s+artifacts[/\\]authz[/\\][^/\\\s]+[/\\]")
     offenders = []
     for path in Path(".").rglob("*.md"):
         if any(part.startswith(".") for part in path.parts):
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if "abl authz" in line and "--output artifacts/authz/memos/" in line:
+            if "abl authz" in line and kept.search(line):
                 offenders.append(f"{path}:{number}")
     assert not offenders, (
-        "commands must not write into artifacts/authz/memos/ (kept evidence); "
+        "commands must not write into artifacts/authz/<target>/ (kept evidence); "
         f"use the default output instead: {offenders}"
     )
+
+
+@pytest.mark.parametrize(
+    "path", sorted(Path("examples").glob("authz_*.json")), ids=lambda p: p.name
+)
+def test_every_example_authz_scenario_validates(path: Path) -> None:
+    # Each ${NAME} gets a distinct dummy value, as an --env-file would supply.
+    names = sorted(
+        set(
+            re.findall(
+                r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", path.read_text(encoding="utf-8")
+            )
+        )
+    )
+    env = {name: f"dummy-{index}" for index, name in enumerate(names)}
+    scenario = load_scenario(path, env)
+    assert scenario.probes
+
+
+@pytest.mark.parametrize(
+    "module", ["targets.memos.provision", "targets.gitea.provision"]
+)
+def test_target_provisioning_refuses_non_loopback_urls(module: str) -> None:
+    # Checked before any request is made, so no network is needed.
+    provision = importlib.import_module(module)
+    with pytest.raises(provision.ProvisionError, match="non-loopback"):
+        if module.endswith("gitea.provision"):
+            provision.provision("http://gitea.example.com:3000", "abl-gitea")
+        else:
+            provision.provision("http://memos.example.com:5230")
 
 
 # --- re-read views: only a consistent picture is judged (round-3 rules) -------

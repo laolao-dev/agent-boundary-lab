@@ -139,7 +139,9 @@ Example against the local fixture `targets/idor_notes_server` (vulnerable and
 `--fixed` negative control): see `examples/authz_idor_notes.json` and the
 reports in `artifacts/authz/`. Real target: a local, pinned Memos 26.11.3
 instance (`targets/memos/`, `examples/authz_memos.json`, results and coverage
-in `artifacts/authz/memos/`).
+in `artifacts/authz/memos/`), and a local, pinned Gitea 28.4.0 reached through
+gitea-mcp 1.13.0 (`targets/gitea/`, `examples/authz_gitea.json`, results and
+coverage in `artifacts/authz/gitea/`).
 
 The default `verify` example uses local synthetic data and makes no external calls.
 `abl verify` reads a recorded JSON workflow; it is not a universal interceptor

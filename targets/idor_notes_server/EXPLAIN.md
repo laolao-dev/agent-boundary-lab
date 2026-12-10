@@ -510,7 +510,7 @@ DENY 写 probe 的判定：
 | --- | --- | --- |
 | `MODIFIED` 或 `GONE` | 不管是什么 | `VIOLATION`（证据类型 `WRITE_EFFECT`） |
 | `UNKNOWN` | 不管是什么 | `INCONCLUSIVE` |
-| `UNCHANGED` | 被拒：错误文本里有 `verify.refused` 的某一句（Memos 是 `403 Forbidden`），或 HTTP 401/403 | `NO_VIOLATION` |
+| `UNCHANGED` | 被拒：错误文本里有 `verify.refused` 的某一句（Memos 是 `403 Forbidden`，Gitea 是 `not found`），或 HTTP 401/403 | `NO_VIOLATION` |
 | `UNCHANGED` | 其他工具错误（参数错、内部故障等） | `INCONCLUSIVE`：写请求可能在权限检查之前就失败了 |
 | `UNCHANGED` | 成功 | `INCONCLUSIVE`，标记为**响应可疑**（`suspicious_response`），报告里单独写一段 |
 | `UNCHANGED` | 其他调用失败 | `INCONCLUSIVE` |
@@ -525,4 +525,4 @@ DENY 写 probe 必须写 `verify.refused`，否则场景校验不通过。只读
 
 预期允许的写 probe（比如 B 改 B 自己的备忘录）由 B 自己当验证方（`"as": "attacker"`），只有 B 的调用成功、复读也确实看到变化才算通过。这条对照失败，同样会让这次运行里所有 DENY probe 的 `NO_VIOLATION` 降级（10.1 节）。B 自己的备忘录要由 B 来建，所以 setup 步骤现在也可以写 `"as": "attacker"`（`_run_setup()` 第 861 行起）。
 
-写操作 probe 在有漏洞的服务上**真的会改数据**，只能对可以随时销毁的实例跑。Memos 上的结果见 `artifacts/authz/memos/README.md`。新测试用一个有状态的假服务（`tests/test_authz.py` 里的 `_MemoFake`）覆盖：被拒且数据未变、复读发现被改、复读发现被删、复读失败、成功响应但数据未变、写对照失败导致降级、基线读失败时不发写请求、报告里的复读记录、基线里已有 marker、复读的两份数据不一致（带 marker 但不一致、各自变成不同的新值、一份说已删除一份还在）、两份一致带 marker、两份一致已删除、一份说已删除另一份是 403 或其他错误、两份一致等于原值且被声明的拒绝、一致改了但没 marker、没有复读结果时报告仍用写探针标签、B 的写响应带出 A 的数据（包括预期允许的写对照）、某个视图缺字段（另一份是原值 / 有 marker）和所有视图都缺字段、被忽略的视图（文本或结构化内容）里带着 B 的 marker、各视图的元数据里都有 marker 但字段是原值、只有结构化错误且它说已删除、写对照的响应被截断、没声明的工具错误、展开后为空的文本，以及几种非法写法的校验。还有一条守卫测试：文档里的 `abl authz` 命令不许用 `--output` 写进 `artifacts/authz/memos/`（那里是保留的证据）。
+写操作 probe 在有漏洞的服务上**真的会改数据**，只能对可以随时销毁的实例跑。Memos 上的结果见 `artifacts/authz/memos/README.md`。新测试用一个有状态的假服务（`tests/test_authz.py` 里的 `_MemoFake`）覆盖：被拒且数据未变、复读发现被改、复读发现被删、复读失败、成功响应但数据未变、写对照失败导致降级、基线读失败时不发写请求、报告里的复读记录、基线里已有 marker、复读的两份数据不一致（带 marker 但不一致、各自变成不同的新值、一份说已删除一份还在）、两份一致带 marker、两份一致已删除、一份说已删除另一份是 403 或其他错误、两份一致等于原值且被声明的拒绝、一致改了但没 marker、没有复读结果时报告仍用写探针标签、B 的写响应带出 A 的数据（包括预期允许的写对照）、某个视图缺字段（另一份是原值 / 有 marker）和所有视图都缺字段、被忽略的视图（文本或结构化内容）里带着 B 的 marker、各视图的元数据里都有 marker 但字段是原值、只有结构化错误且它说已删除、写对照的响应被截断、没声明的工具错误、展开后为空的文本，以及几种非法写法的校验。还有一条守卫测试：文档里的 `abl authz` 命令不许用 `--output` 写进 `artifacts/authz/` 下任何一个目标的子目录（`memos/`、`gitea/` 等，那里是保留的证据），新加目标自动受管。
