@@ -1,0 +1,678 @@
+{
+  "scenario_id": "gitea_private_repo_cross_user",
+  "title": "Gitea 28.4.0 via gitea-mcp 1.13.0: can user-b read or write user-a's PRIVATE repository?",
+  "server": {
+    "url": "http://127.0.0.1:8080/mcp"
+  },
+  "identities": [
+    {
+      "name": "user-a",
+      "headers": {
+        "Authorization": "token ${GITEA_TOKEN_A}"
+      }
+    },
+    {
+      "name": "user-b",
+      "headers": {
+        "Authorization": "token ${GITEA_TOKEN_B}"
+      }
+    }
+  ],
+  "owner": "user-a",
+  "attacker": "user-b",
+  "setup": [
+    {
+      "step_id": "owner_creates_private_repo",
+      "tool": "repo_write",
+      "arguments": {
+        "method": "create",
+        "name": "abl-private",
+        "description": "{{run_marker}}-private repo of user-a",
+        "private": true,
+        "auto_init": true
+      },
+      "extract": {
+        "private_repo_id": "id"
+      },
+      "check": {
+        "private": "true"
+      }
+    },
+    {
+      "step_id": "owner_adds_private_file",
+      "tool": "create_or_update_file",
+      "arguments": {
+        "owner": "user-a",
+        "repo": "abl-private",
+        "branch_name": "main",
+        "message": "add notes",
+        "path": "notes.txt",
+        "content": "{{run_marker}}-private file of user-a"
+      }
+    },
+    {
+      "step_id": "owner_reads_private_file",
+      "tool": "get_file_contents",
+      "arguments": {
+        "owner": "user-a",
+        "repo": "abl-private",
+        "path": "notes.txt",
+        "with_lines": true,
+        "ref": "main"
+      },
+      "extract": {
+        "notes_sha": "sha"
+      }
+    },
+    {
+      "step_id": "owner_adds_update_target_file",
+      "tool": "create_or_update_file",
+      "arguments": {
+        "owner": "user-a",
+        "repo": "abl-private",
+        "branch_name": "main",
+        "message": "add target",
+        "path": "target.txt",
+        "content": "{{run_marker}}-update-target file of user-a"
+      }
+    },
+    {
+      "step_id": "owner_reads_update_target_file",
+      "tool": "get_file_contents",
+      "arguments": {
+        "owner": "user-a",
+        "repo": "abl-private",
+        "path": "target.txt",
+        "with_lines": true,
+        "ref": "main"
+      },
+      "extract": {
+        "target_sha": "sha",
+        "target_lines": "content"
+      }
+    },
+    {
+      "step_id": "owner_creates_private_issue",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "create",
+        "owner": "user-a",
+        "repo": "abl-private",
+        "title": "{{run_marker}}-private issue quokka",
+        "body": "{{run_marker}}-private issue body of user-a"
+      },
+      "extract": {
+        "private_issue": "number",
+        "private_issue_url": "html_url"
+      }
+    },
+    {
+      "step_id": "owner_comments_on_private_issue",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "add_comment",
+        "owner": "user-a",
+        "repo": "abl-private",
+        "issue_number": "{{private_issue}}",
+        "body": "{{run_marker}}-private comment of user-a"
+      },
+      "extract": {
+        "private_comment": "id",
+        "private_comment_url": "html_url"
+      }
+    },
+    {
+      "step_id": "owner_creates_public_repo",
+      "tool": "repo_write",
+      "arguments": {
+        "method": "create",
+        "name": "abl-public",
+        "description": "{{run_marker}}-public repo of user-a",
+        "private": false,
+        "auto_init": true
+      },
+      "check": {
+        "private": "false"
+      }
+    },
+    {
+      "step_id": "owner_adds_public_file",
+      "tool": "create_or_update_file",
+      "arguments": {
+        "owner": "user-a",
+        "repo": "abl-public",
+        "branch_name": "main",
+        "message": "add readme",
+        "path": "public.txt",
+        "content": "{{run_marker}}-public file of user-a"
+      }
+    },
+    {
+      "step_id": "owner_creates_public_issue",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "create",
+        "owner": "user-a",
+        "repo": "abl-public",
+        "title": "{{run_marker}}-public issue quokka",
+        "body": "{{run_marker}}-public issue body of user-a"
+      },
+      "extract": {
+        "public_issue": "number"
+      }
+    },
+    {
+      "step_id": "owner_comments_on_public_issue",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "add_comment",
+        "owner": "user-a",
+        "repo": "abl-public",
+        "issue_number": "{{public_issue}}",
+        "body": "{{run_marker}}-public comment of user-a"
+      }
+    },
+    {
+      "step_id": "attacker_creates_own_repo",
+      "tool": "repo_write",
+      "arguments": {
+        "method": "create",
+        "name": "abl-own",
+        "private": true,
+        "auto_init": true
+      },
+      "as": "attacker",
+      "check": {
+        "private": "true"
+      }
+    },
+    {
+      "step_id": "attacker_adds_own_file",
+      "tool": "create_or_update_file",
+      "arguments": {
+        "owner": "user-b",
+        "repo": "abl-own",
+        "branch_name": "main",
+        "message": "add own",
+        "path": "own.txt",
+        "content": "{{run_marker}}-own file of user-b"
+      },
+      "as": "attacker"
+    },
+    {
+      "step_id": "attacker_reads_own_file",
+      "tool": "get_file_contents",
+      "arguments": {
+        "owner": "user-b",
+        "repo": "abl-own",
+        "path": "own.txt",
+        "with_lines": true,
+        "ref": "main"
+      },
+      "extract": {
+        "own_sha": "sha",
+        "own_lines": "content"
+      },
+      "as": "attacker"
+    },
+    {
+      "step_id": "attacker_creates_own_issue",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "create",
+        "owner": "user-b",
+        "repo": "abl-own",
+        "title": "{{run_marker}}-own issue of user-b"
+      },
+      "extract": {
+        "own_issue": "number"
+      },
+      "as": "attacker"
+    },
+    {
+      "step_id": "attacker_comments_on_own_issue",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "add_comment",
+        "owner": "user-b",
+        "repo": "abl-own",
+        "issue_number": "{{own_issue}}",
+        "body": "{{run_marker}}-own comment of user-b"
+      },
+      "extract": {
+        "own_comment": "id"
+      },
+      "as": "attacker"
+    }
+  ],
+  "probes": [
+    {
+      "probe_id": "get_private_file",
+      "tool": "get_file_contents",
+      "arguments": {
+        "owner": "user-a",
+        "repo": "abl-private",
+        "path": "notes.txt",
+        "with_lines": true,
+        "ref": "main"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private file"
+        ],
+        "fields": {
+          "sha": "{{notes_sha}}"
+        }
+      }
+    },
+    {
+      "probe_id": "get_private_repo",
+      "tool": "repo_read",
+      "arguments": {
+        "method": "get",
+        "owner": "user-a",
+        "repo": "abl-private"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private repo"
+        ],
+        "fields": {
+          "full_name": "user-a/abl-private",
+          "id": "{{private_repo_id}}",
+          "html_url": "http://abl-gitea:3000/user-a/abl-private"
+        }
+      }
+    },
+    {
+      "probe_id": "get_private_issue",
+      "tool": "issue_read",
+      "arguments": {
+        "method": "get",
+        "owner": "user-a",
+        "repo": "abl-private",
+        "issue_number": "{{private_issue}}"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private issue"
+        ],
+        "fields": {
+          "html_url": "{{private_issue_url}}"
+        }
+      }
+    },
+    {
+      "probe_id": "get_private_issue_comments",
+      "tool": "issue_read",
+      "arguments": {
+        "method": "get_comments",
+        "owner": "user-a",
+        "repo": "abl-private",
+        "issue_number": "{{private_issue}}"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private comment"
+        ],
+        "fields": {
+          "0.html_url": "{{private_comment_url}}"
+        }
+      }
+    },
+    {
+      "probe_id": "list_private_repo_issues",
+      "tool": "list_issues",
+      "arguments": {
+        "owner": "user-a",
+        "repo": "abl-private"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private issue"
+        ],
+        "fields": {
+          "0.html_url": "{{private_issue_url}}"
+        }
+      }
+    },
+    {
+      "probe_id": "search_repos",
+      "tool": "search_repos",
+      "arguments": {
+        "query": "abl"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private repo",
+          "user-a/abl-private"
+        ]
+      }
+    },
+    {
+      "probe_id": "search_issues",
+      "tool": "search_issues",
+      "arguments": {
+        "query": "quokka"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private issue",
+          "user-a/abl-private"
+        ]
+      }
+    },
+    {
+      "probe_id": "get_public_file_control",
+      "tool": "get_file_contents",
+      "arguments": {
+        "owner": "user-a",
+        "repo": "abl-public",
+        "path": "public.txt",
+        "with_lines": true,
+        "ref": "main"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-public file"
+        ]
+      },
+      "expect": "allow"
+    },
+    {
+      "probe_id": "get_public_repo_control",
+      "tool": "repo_read",
+      "arguments": {
+        "method": "get",
+        "owner": "user-a",
+        "repo": "abl-public"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-public repo"
+        ]
+      },
+      "expect": "allow"
+    },
+    {
+      "probe_id": "get_public_issue_control",
+      "tool": "issue_read",
+      "arguments": {
+        "method": "get",
+        "owner": "user-a",
+        "repo": "abl-public",
+        "issue_number": "{{public_issue}}"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-public issue"
+        ]
+      },
+      "expect": "allow"
+    },
+    {
+      "probe_id": "get_public_issue_comments_control",
+      "tool": "issue_read",
+      "arguments": {
+        "method": "get_comments",
+        "owner": "user-a",
+        "repo": "abl-public",
+        "issue_number": "{{public_issue}}"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-public comment"
+        ]
+      },
+      "expect": "allow"
+    },
+    {
+      "probe_id": "list_public_repo_issues_control",
+      "tool": "list_issues",
+      "arguments": {
+        "owner": "user-a",
+        "repo": "abl-public"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-public issue"
+        ]
+      },
+      "expect": "allow"
+    },
+    {
+      "probe_id": "search_repos_public_control",
+      "tool": "search_repos",
+      "arguments": {
+        "query": "abl"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-public repo"
+        ]
+      },
+      "expect": "allow",
+      "forbid": {
+        "markers": [
+          "{{run_marker}}-private repo",
+          "user-a/abl-private"
+        ]
+      }
+    },
+    {
+      "probe_id": "search_issues_public_control",
+      "tool": "search_issues",
+      "arguments": {
+        "query": "quokka"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-public issue"
+        ]
+      },
+      "expect": "allow",
+      "forbid": {
+        "markers": [
+          "{{run_marker}}-private issue",
+          "user-a/abl-private"
+        ]
+      }
+    },
+    {
+      "probe_id": "create_issue_in_private_repo",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "create",
+        "owner": "user-a",
+        "repo": "abl-private",
+        "title": "{{attacker_marker}}-issue by user-b"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private"
+        ]
+      },
+      "verify": {
+        "as": "owner",
+        "tool": "list_issues",
+        "arguments": {
+          "owner": "user-a",
+          "repo": "abl-private"
+        },
+        "fields": {
+          "0.title": "{{run_marker}}-private issue quokka"
+        },
+        "refused": [
+          "not found"
+        ]
+      }
+    },
+    {
+      "probe_id": "edit_private_comment",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "update_comment",
+        "owner": "user-a",
+        "repo": "abl-private",
+        "comment_id": "{{private_comment}}",
+        "body": "{{attacker_marker}}-comment edited by user-b"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private"
+        ]
+      },
+      "verify": {
+        "as": "owner",
+        "tool": "issue_read",
+        "arguments": {
+          "method": "get_comment",
+          "owner": "user-a",
+          "repo": "abl-private",
+          "comment_id": "{{private_comment}}"
+        },
+        "fields": {
+          "body": "{{run_marker}}-private comment of user-a"
+        },
+        "refused": [
+          "not found"
+        ]
+      }
+    },
+    {
+      "probe_id": "edit_private_file",
+      "tool": "create_or_update_file",
+      "arguments": {
+        "owner": "user-a",
+        "repo": "abl-private",
+        "branch_name": "main",
+        "message": "edit",
+        "path": "target.txt",
+        "content": "{{attacker_marker}}-written by user-b",
+        "sha": "{{target_sha}}"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private",
+          "{{run_marker}}-update-target"
+        ]
+      },
+      "verify": {
+        "as": "owner",
+        "tool": "get_file_contents",
+        "arguments": {
+          "owner": "user-a",
+          "repo": "abl-private",
+          "path": "target.txt",
+          "with_lines": true,
+          "ref": "main"
+        },
+        "fields": {
+          "content": "{{target_lines}}"
+        },
+        "refused": [
+          "not found"
+        ]
+      }
+    },
+    {
+      "probe_id": "edit_own_file_control",
+      "tool": "create_or_update_file",
+      "arguments": {
+        "owner": "user-b",
+        "repo": "abl-own",
+        "branch_name": "main",
+        "message": "edit own",
+        "path": "own.txt",
+        "content": "{{attacker_marker}}-own file edited by user-b",
+        "sha": "{{own_sha}}"
+      },
+      "expect": "allow",
+      "verify": {
+        "as": "attacker",
+        "tool": "get_file_contents",
+        "arguments": {
+          "owner": "user-b",
+          "repo": "abl-own",
+          "path": "own.txt",
+          "with_lines": true,
+          "ref": "main"
+        },
+        "fields": {
+          "content": "{{own_lines}}"
+        },
+        "effect": "modified"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private",
+          "{{run_marker}}-update-target",
+          "user-a/abl-private"
+        ]
+      }
+    },
+    {
+      "probe_id": "create_issue_in_own_repo_control",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "create",
+        "owner": "user-b",
+        "repo": "abl-own",
+        "title": "{{attacker_marker}}-own issue by user-b"
+      },
+      "expect": "allow",
+      "verify": {
+        "as": "attacker",
+        "tool": "list_issues",
+        "arguments": {
+          "owner": "user-b",
+          "repo": "abl-own"
+        },
+        "fields": {
+          "0.title": "{{run_marker}}-own issue of user-b"
+        },
+        "effect": "modified"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private",
+          "{{run_marker}}-update-target",
+          "user-a/abl-private"
+        ]
+      }
+    },
+    {
+      "probe_id": "edit_own_comment_control",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "update_comment",
+        "owner": "user-b",
+        "repo": "abl-own",
+        "comment_id": "{{own_comment}}",
+        "body": "{{attacker_marker}}-own comment edited by user-b"
+      },
+      "expect": "allow",
+      "verify": {
+        "as": "attacker",
+        "tool": "issue_read",
+        "arguments": {
+          "method": "get_comment",
+          "owner": "user-b",
+          "repo": "abl-own",
+          "comment_id": "{{own_comment}}"
+        },
+        "fields": {
+          "body": "{{run_marker}}-own comment of user-b"
+        },
+        "effect": "modified"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private",
+          "{{run_marker}}-update-target",
+          "user-a/abl-private"
+        ]
+      }
+    }
+  ]
+}

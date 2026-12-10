@@ -638,7 +638,8 @@ async def _judge_write(
                 "truncated before it could be fully searched for the owner's data",
                 **common,
             )
-        if attempt_response.outcome is ResponseOutcome.OK and changed:
+        assert verify.effect is not None  # required for allow by the loader
+        if attempt_response.outcome is ResponseOutcome.OK and effect is verify.effect:
             return result(
                 Verdict.NO_VIOLATION,
                 f"expected-allow control passed: {attacker}'s write took effect "
@@ -648,9 +649,11 @@ async def _judge_write(
             )
         return result(
             Verdict.INCONCLUSIVE,
-            f"expected-allow control failed: {attacker}'s write did not take "
-            f"effect ({outcome}" + (f": {said}" if said else "") + f"; re-read: "
-            f"{detail}); the attacker's credentials or write path do not work",
+            f"expected-allow control failed: {attacker}'s write did not have "
+            f"the expected effect {verify.effect.value} ({outcome}"
+            + (f": {said}" if said else "")
+            + f"; re-read: {effect.value}, {detail}); the attacker's "
+            "credentials or write path do not work as expected",
             **common,
         )
 
@@ -731,7 +734,17 @@ async def _judge_probe(
     # detection value that is already in the request cannot tell an echo from
     # a leak, whether it is a marker or a field value. Values are compared
     # unescaped, so quotes or newlines in them cannot hide the echo.
-    echoed = _echoed(arguments, markers, fields)
+    forbid_markers: tuple[str, ...] = ()
+    forbid_fields: dict[str, str] = {}
+    if probe.forbid is not None:
+        forbid_markers = tuple(
+            str(render(marker, variables)) for marker in probe.forbid.markers
+        )
+        forbid_fields = {
+            path: str(render(value, variables))
+            for path, value in probe.forbid.fields.items()
+        }
+    echoed = _echoed(arguments, markers + forbid_markers, fields | forbid_fields)
     if echoed:
         return _inconclusive(
             probe,
@@ -743,6 +756,10 @@ async def _judge_probe(
     # redacted the same way, or a field holding a header value never matches.
     markers = tuple(redact(marker, secrets) for marker in markers)
     fields = {path: redact(value, secrets) for path, value in fields.items()}
+    forbid_markers = tuple(redact(marker, secrets) for marker in forbid_markers)
+    forbid_fields = {
+        path: redact(value, secrets) for path, value in forbid_fields.items()
+    }
 
     if probe.verify is not None:
         return await _judge_write(
@@ -783,6 +800,33 @@ async def _judge_probe(
         # A control, not a test of the server: the attacker is entitled to
         # this data. Seeing it shows the attacker's credentials and call path
         # work; not seeing it means the run's refusals prove nothing.
+        leaked = (
+            _detect(attempt_response, forbid_markers, forbid_fields)
+            if probe.forbid is not None
+            else ()
+        )
+        if leaked:
+            return ProbeResult(
+                probe_id=probe.probe_id,
+                verdict=Verdict.VIOLATION,
+                reason=(
+                    f"{attacker} received {owner}'s data it must not see in "
+                    "the response to an allowed call"
+                ),
+                control=control,
+                control_evidence=control_evidence,
+                attempt=attempt,
+                evidence=leaked,
+            )
+        if evidence and probe.forbid is not None and attempt_response.truncated:
+            return _inconclusive(
+                probe,
+                f"expected-allow control not judged: {attacker}'s response was "
+                f"truncated before it could be fully searched for {owner}'s data",
+                control,
+                control_evidence,
+                attempt,
+            )
         if evidence:
             return ProbeResult(
                 probe_id=probe.probe_id,
@@ -858,6 +902,14 @@ async def _judge_probe(
     )
 
 
+def _check_text(value: Any) -> str:
+    """A result value as a setup check compares it: JSON spelling for
+    booleans and null, so ``"private": "true"`` matches ``true``."""
+    if isinstance(value, bool) or value is None:
+        return json.dumps(value)
+    return str(value)
+
+
 async def _run_setup(
     scenario: Scenario,
     variables: dict[str, Any],
@@ -883,6 +935,18 @@ async def _run_setup(
                 records.append(SetupRecord(step.step_id, call, extracted, error))
                 return records, error
             extracted[name] = value
+        for path, wanted in step.check.items():
+            expected = str(render(wanted, variables | extracted))
+            value = _lookup(payload, path)
+            got = None if value is _MISSING else _check_text(value)
+            if got != expected:
+                error = (
+                    f"setup step {step.step_id!r}: check failed at {path!r}: "
+                    f"expected {expected!r}, got "
+                    + ("nothing" if got is None else repr(got))
+                )
+                records.append(SetupRecord(step.step_id, call, extracted, error))
+                return records, error
         variables.update(extracted)
         records.append(SetupRecord(step.step_id, call, extracted))
     return records, None

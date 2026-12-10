@@ -16,6 +16,7 @@ from agent_boundary_lab.authz.models import (
     Scenario,
     SetupStep,
     Verification,
+    WriteEffect,
 )
 
 RUN_MARKER_VAR = "run_marker"
@@ -144,7 +145,7 @@ def _role(data: dict[str, object], path: str) -> Role:
 
 def _setup_step(value: object, path: str, known: set[str]) -> SetupStep:
     data = _mapping(value, path)
-    _only_keys(data, {"step_id", "tool", "arguments", "extract", "as"}, path)
+    _only_keys(data, {"step_id", "tool", "arguments", "extract", "as", "check"}, path)
     arguments = _arguments(data, path)
     _check_vars(arguments, known, f"{path}.arguments")
     extract_raw = _mapping(data.get("extract", {}), f"{path}.extract")
@@ -157,6 +158,12 @@ def _setup_step(value: object, path: str, known: set[str]) -> SetupStep:
             _fail(f"{path}.extract.{name}", "variable names must be identifiers")
         if name in known:
             _fail(f"{path}.extract.{name}", "variable is already defined")
+    check_raw = _mapping(data.get("check", {}), f"{path}.check")
+    check = {
+        key: _string(item, f"{path}.check.{key}") for key, item in check_raw.items()
+    }
+    # A check may compare with a value this same step extracts.
+    _check_vars(check, known | set(extract), f"{path}.check")
     known.update(extract)
     return SetupStep(
         step_id=_string(data.get("step_id"), f"{path}.step_id"),
@@ -164,6 +171,7 @@ def _setup_step(value: object, path: str, known: set[str]) -> SetupStep:
         arguments=arguments,
         extract=extract,
         role=_role(data, path),
+        check=check,
     )
 
 
@@ -182,7 +190,9 @@ def _texts(data: dict[str, object], key: str, path: str) -> tuple[str, ...]:
 def _verification(value: object, path: str, known: set[str]) -> Verification:
     data = _mapping(value, path)
     _only_keys(
-        data, {"as", "tool", "arguments", "fields", "not_found", "refused"}, path
+        data,
+        {"as", "tool", "arguments", "fields", "not_found", "refused", "effect"},
+        path,
     )
     arguments = _arguments(data, path)
     _check_vars(arguments, known, f"{path}.arguments")
@@ -196,6 +206,12 @@ def _verification(value: object, path: str, known: set[str]) -> Verification:
     not_found = _texts(data, "not_found", path)
     refused = _texts(data, "refused", path)
     _check_vars({"f": fields, "n": list(not_found), "r": list(refused)}, known, path)
+    effect = None
+    if "effect" in data:
+        effect_raw = _string(data["effect"], f"{path}.effect")
+        if effect_raw not in {"modified", "gone"}:
+            _fail(f"{path}.effect", 'expected "modified" or "gone"')
+        effect = WriteEffect(effect_raw.upper())
     return Verification(
         role=_role(data, path),
         tool=_string(data.get("tool"), f"{path}.tool"),
@@ -203,13 +219,33 @@ def _verification(value: object, path: str, known: set[str]) -> Verification:
         fields=fields,
         not_found=not_found,
         refused=refused,
+        effect=effect,
     )
+
+
+def _detection(value: object, path: str, known: set[str]) -> Detection:
+    data = _mapping(value, path)
+    _only_keys(data, {"markers", "fields"}, path)
+    markers = tuple(
+        _string(item, f"{path}.markers[{index}]")
+        for index, item in enumerate(_list(data.get("markers", []), f"{path}.markers"))
+    )
+    fields_raw = _mapping(data.get("fields", {}), f"{path}.fields")
+    fields = {
+        key: _string(item, f"{path}.fields.{key}") for key, item in fields_raw.items()
+    }
+    if not markers and not fields:
+        _fail(path, "expected at least one marker or field")
+    _check_vars({"m": list(markers), "f": fields}, known, path)
+    return Detection(markers=markers, fields=fields)
 
 
 def _probe(value: object, path: str, known: set[str]) -> Probe:
     data = _mapping(value, path)
     _only_keys(
-        data, {"probe_id", "tool", "arguments", "detect", "expect", "verify"}, path
+        data,
+        {"probe_id", "tool", "arguments", "detect", "expect", "verify", "forbid"},
+        path,
     )
     arguments = _arguments(data, path)
     _check_vars(arguments, known, f"{path}.arguments")
@@ -250,6 +286,27 @@ def _probe(value: object, path: str, known: set[str]) -> Probe:
     ):
         # The attacker cannot vouch that its own write changed nothing.
         _fail(f"{path}.verify.as", "a deny write probe must be verified by the owner")
+    forbid = None
+    if "forbid" in data:
+        if expect is not Expectation.ALLOW or verify is not None:
+            # A deny read probe's `detect` already is the leak check, and a
+            # write control's `detect` is too.
+            _fail(f"{path}.forbid", "only an expected-allow read probe takes forbid")
+        forbid = _detection(data["forbid"], f"{path}.forbid", known)
+    if verify is not None and expect is Expectation.ALLOW and verify.effect is None:
+        # Otherwise an update control whose re-read says "gone" (the update
+        # deleted the item) would pass, and vouch for the write path.
+        _fail(
+            f"{path}.verify.effect",
+            "an expected-allow write probe must name the effect it expects: "
+            '"modified" (an update) or "gone" (a delete)',
+        )
+    if verify is not None and expect is Expectation.DENY and verify.effect:
+        _fail(
+            f"{path}.verify.effect",
+            "only an expected-allow write probe names an effect; "
+            "any change is a VIOLATION for a deny probe",
+        )
     if verify is not None and expect is Expectation.DENY and not verify.refused:
         # Otherwise any tool error (bad arguments, a crash) would count as a
         # refusal although the permission check was never reached.
@@ -264,6 +321,7 @@ def _probe(value: object, path: str, known: set[str]) -> Probe:
         detect=Detection(markers=markers, fields=fields),
         expect=expect,
         verify=verify,
+        forbid=forbid,
     )
 
 

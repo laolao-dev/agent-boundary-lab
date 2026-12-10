@@ -42,7 +42,10 @@ General form: `abl authz <scenario.json> [--url <mcp-url>] [--env-file <file>] [
 Unlike `verify`, this command **connects to a running MCP server** over
 Streamable HTTP. The scenario declares two identities (name + auth headers),
 `setup` calls made as the owner (A) (or, with `"as": "attacker"`, as B) with
-`extract` into `{{variables}}`, and `probes` made as the attacker (B). `{{run_marker}}` is a fresh
+`extract` into `{{variables}}` (a step may also `check` result paths against
+expected values, e.g. `"check": {"private": "true"}`: booleans and null are
+compared in JSON spelling, and a mismatch or missing path stops the run as a
+setup failure, `INCONCLUSIVE`), and `probes` made as the attacker (B). `{{run_marker}}` is a fresh
 per-run value the owner plants; B receiving it (or a declared field value) is a
 `VIOLATION`. Each probe is first called as the owner as a control; if the owner
 cannot see its own data the probe is `INCONCLUSIVE`, never `NO_VIOLATION`.
@@ -58,7 +61,13 @@ entitled to that data (for example a public item), so the probe is a control
 showing the attacker's credentials and call path work. If the attacker cannot
 read it, that probe is `INCONCLUSIVE` and every deny probe's `NO_VIOLATION` in
 the run is downgraded to `INCONCLUSIVE` (a refusal may only mean the
-attacker's token is broken); a `VIOLATION` stays a `VIOLATION`.
+attacker's token is broken); a `VIOLATION` stays a `VIOLATION`. An
+expected-allow read probe may also set `forbid` (`markers` and/or `fields`,
+like `detect`): owner data that must not come back with the allowed data, for
+example a search control that must not also list the private item. Finding it
+is a `VIOLATION`; a `forbid` value already in the request makes the probe
+`INCONCLUSIVE`, as for `detect`. Deny probes and write probes do not take
+`forbid` (their `detect` already is the leak check).
 
 A probe with a `verify` block is a **write probe** (for example B updating or
 deleting A's item). The owner never repeats a write as a control. Instead the
@@ -100,8 +109,11 @@ shape) is left out; if every view lacks a verified field, the probe is
 anything (an empty text would match every error).
 
 An expected-allow write probe (B writing its own item, verified as the
-attacker) passes only if B's call succeeds and the re-read shows the change
-by the same rules (B's marker in every view, or every view saying it is gone).
+attacker) must set `verify.effect` to `"modified"` (an update) or `"gone"`
+(a delete); a deny write probe may not set it. The control passes only if
+B's call succeeds and the re-read shows exactly that effect by the same rules
+(B's marker in every view, or every view saying it is gone), so an update
+that deleted the item does not pass as an update.
 `detect` is optional on write probes; if given, owner data in B's write
 response (including a refusal's error text) is a `VIOLATION` whatever the
 re-read shows: the same evidence as a read probe's leak. This is checked
@@ -139,7 +151,9 @@ Example against the local fixture `targets/idor_notes_server` (vulnerable and
 `--fixed` negative control): see `examples/authz_idor_notes.json` and the
 reports in `artifacts/authz/`. Real target: a local, pinned Memos 26.11.3
 instance (`targets/memos/`, `examples/authz_memos.json`, results and coverage
-in `artifacts/authz/memos/`).
+in `artifacts/authz/memos/`), and a local, pinned Gitea 28.4.0 reached through
+gitea-mcp 1.13.0 (`targets/gitea/`, `examples/authz_gitea.json`, results and
+coverage in `artifacts/authz/gitea/`).
 
 The default `verify` example uses local synthetic data and makes no external calls.
 `abl verify` reads a recorded JSON workflow; it is not a universal interceptor

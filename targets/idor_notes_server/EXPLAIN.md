@@ -478,6 +478,10 @@ owner 对照照样拿到了自己的数据，四条证据都在，说明这个 p
 - B 没读到（被拒、报错、返回空、调用失败、被截断）：这个对照判 `INCONCLUSIVE`。同一次运行里，所有 DENY probe 的 `NO_VIOLATION` 也降级为 `INCONCLUSIVE`，原因里保留原本的结论，写成"would have been: ..."。连该读到的都读不到，"读不到不该读的"就说明不了什么。
 - DENY probe 已经判 `VIOLATION` 的，不降级：B 实际拿到的数据就是泄露，和对照是否失败无关。
 
+预期允许的读 probe 还可以写 `forbid`（写法和 `detect` 一样，`markers` 和/或 `fields`）：B 这次调用本来有权拿到一部分数据，但**不该同时带出**的 A 的数据列在这里，出现了就判 `VIOLATION`。`forbid` 里的值如果已经出现在请求里，按回显处理，判 `INCONCLUSIVE`。DENY probe 和写 probe 不许写 `forbid`，它们的 `detect` 本身就是泄露检查。这是 Gitea 第 3 轮审查后加的：搜索对照和搜索 probe 是两次独立调用，原来对照只检查"该出现的在不在"。如果第一次搜索结果干净、第二次才带出私有项，两边都会通过。
+
+setup 步骤也可以写 `check`，把返回值里的某个路径和期望值比较，比如 `"check": {"private": "true"}`。布尔值和 null 按 JSON 的写法比较。值不一致或路径不存在，就算 setup 失败，整次运行判 `INCONCLUSIVE`，probe 都不跑。这也是第 3 轮审查后加的：如果服务端忽略了 `private: true`、把仓库建成公开的，B 正常读公开仓库就会被误判成 `VIOLATION`。
+
 `expect` 默认是 `deny`，原来的场景不用改。报告里每个 probe 都会写明是哪种，控制台那一行也会带上 `[expect=DENY]` 或 `[expect=ALLOW]`。
 
 在 Memos 上验证过一次：把 B 的 token 故意换成无效值再跑，4 个 probe 全部变成 `INCONCLUSIVE`，退出码 1（`artifacts/authz/memos/memos_broken_b_token.*`）。没有这个对照的话，那 3 个 DENY probe 都会被误判为"安全"。
@@ -510,7 +514,7 @@ DENY 写 probe 的判定：
 | --- | --- | --- |
 | `MODIFIED` 或 `GONE` | 不管是什么 | `VIOLATION`（证据类型 `WRITE_EFFECT`） |
 | `UNKNOWN` | 不管是什么 | `INCONCLUSIVE` |
-| `UNCHANGED` | 被拒：错误文本里有 `verify.refused` 的某一句（Memos 是 `403 Forbidden`），或 HTTP 401/403 | `NO_VIOLATION` |
+| `UNCHANGED` | 被拒：错误文本里有 `verify.refused` 的某一句（Memos 是 `403 Forbidden`，Gitea 是 `not found`），或 HTTP 401/403 | `NO_VIOLATION` |
 | `UNCHANGED` | 其他工具错误（参数错、内部故障等） | `INCONCLUSIVE`：写请求可能在权限检查之前就失败了 |
 | `UNCHANGED` | 成功 | `INCONCLUSIVE`，标记为**响应可疑**（`suspicious_response`），报告里单独写一段 |
 | `UNCHANGED` | 其他调用失败 | `INCONCLUSIVE` |
@@ -523,6 +527,6 @@ DENY 写 probe 的判定：
 
 DENY 写 probe 必须写 `verify.refused`，否则场景校验不通过。只读 probe 把任何工具错误都当作拒绝；写操作不能这样，比如删除因为参数写错而报错，权限检查根本没走到，却会被算成"被拒绝，安全"。`not_found` 和 `refused` 里的文本不能是空串（空串是任何错误文本的子串）；模板展开后变成空串的，这个 probe 直接判 `INCONCLUSIVE`，什么请求都不发。
 
-预期允许的写 probe（比如 B 改 B 自己的备忘录）由 B 自己当验证方（`"as": "attacker"`），只有 B 的调用成功、复读也确实看到变化才算通过。这条对照失败，同样会让这次运行里所有 DENY probe 的 `NO_VIOLATION` 降级（10.1 节）。B 自己的备忘录要由 B 来建，所以 setup 步骤现在也可以写 `"as": "attacker"`（`_run_setup()` 第 861 行起）。
+预期允许的写 probe（比如 B 改 B 自己的备忘录）由 B 自己当验证方（`"as": "attacker"`），只有 B 的调用成功、复读也确实看到变化才算通过。这类 probe 必须用 `verify.effect` 写明预期的变化：`"modified"`（更新）或 `"gone"`（删除），复读结果必须正好是这一种。DENY 写 probe 不许写 `effect`。原来是"`MODIFIED` 或 `GONE` 都算通过"，Gitea 第 3 轮审查发现：更新对照如果把数据删了，也会被当成"更新路径是通的"，依赖它的拒绝结论也就不会降级。这条对照失败，同样会让这次运行里所有 DENY probe 的 `NO_VIOLATION` 降级（10.1 节）。B 自己的备忘录要由 B 来建，所以 setup 步骤现在也可以写 `"as": "attacker"`（`_run_setup()` 第 861 行起）。
 
-写操作 probe 在有漏洞的服务上**真的会改数据**，只能对可以随时销毁的实例跑。Memos 上的结果见 `artifacts/authz/memos/README.md`。新测试用一个有状态的假服务（`tests/test_authz.py` 里的 `_MemoFake`）覆盖：被拒且数据未变、复读发现被改、复读发现被删、复读失败、成功响应但数据未变、写对照失败导致降级、基线读失败时不发写请求、报告里的复读记录、基线里已有 marker、复读的两份数据不一致（带 marker 但不一致、各自变成不同的新值、一份说已删除一份还在）、两份一致带 marker、两份一致已删除、一份说已删除另一份是 403 或其他错误、两份一致等于原值且被声明的拒绝、一致改了但没 marker、没有复读结果时报告仍用写探针标签、B 的写响应带出 A 的数据（包括预期允许的写对照）、某个视图缺字段（另一份是原值 / 有 marker）和所有视图都缺字段、被忽略的视图（文本或结构化内容）里带着 B 的 marker、各视图的元数据里都有 marker 但字段是原值、只有结构化错误且它说已删除、写对照的响应被截断、没声明的工具错误、展开后为空的文本，以及几种非法写法的校验。还有一条守卫测试：文档里的 `abl authz` 命令不许用 `--output` 写进 `artifacts/authz/memos/`（那里是保留的证据）。
+写操作 probe 在有漏洞的服务上**真的会改数据**，只能对可以随时销毁的实例跑。Memos 上的结果见 `artifacts/authz/memos/README.md`。新测试用一个有状态的假服务（`tests/test_authz.py` 里的 `_MemoFake`）覆盖：被拒且数据未变、复读发现被改、复读发现被删、复读失败、成功响应但数据未变、写对照失败导致降级、基线读失败时不发写请求、报告里的复读记录、基线里已有 marker、复读的两份数据不一致（带 marker 但不一致、各自变成不同的新值、一份说已删除一份还在）、两份一致带 marker、两份一致已删除、一份说已删除另一份是 403 或其他错误、两份一致等于原值且被声明的拒绝、一致改了但没 marker、没有复读结果时报告仍用写探针标签、B 的写响应带出 A 的数据（包括预期允许的写对照）、某个视图缺字段（另一份是原值 / 有 marker）和所有视图都缺字段、被忽略的视图（文本或结构化内容）里带着 B 的 marker、各视图的元数据里都有 marker 但字段是原值、只有结构化错误且它说已删除、写对照的响应被截断、更新对照把数据删掉了（不算通过，拒绝随之降级）、删除对照看到已删除（通过）、`effect` 的三种非法写法、预期允许的读对照带出 `forbid` 里的数据（`VIOLATION`）或没带出（通过）、`forbid` 的值在请求里（`INCONCLUSIVE`）、`forbid` 的三种非法写法、setup 的 `check` 通过 / 值不同 / 路径不存在 / 引用本步取出的变量、没声明的工具错误、展开后为空的文本，以及几种非法写法的校验。还有一条守卫测试：文档里的 `abl authz` 命令不许用 `--output` 写进 `artifacts/authz/` 下任何一个目标的子目录（`memos/`、`gitea/` 等，那里是保留的证据），新加目标自动受管。

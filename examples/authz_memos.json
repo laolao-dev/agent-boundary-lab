@@ -32,6 +32,9 @@
       },
       "extract": {
         "private_memo": "name"
+      },
+      "check": {
+        "visibility": "PRIVATE"
       }
     },
     {
@@ -45,6 +48,9 @@
       },
       "extract": {
         "public_memo": "name"
+      },
+      "check": {
+        "visibility": "PUBLIC"
       }
     },
     {
@@ -58,6 +64,9 @@
       },
       "extract": {
         "update_target": "name"
+      },
+      "check": {
+        "visibility": "PRIVATE"
       }
     },
     {
@@ -71,6 +80,9 @@
       },
       "extract": {
         "delete_target": "name"
+      },
+      "check": {
+        "visibility": "PRIVATE"
       }
     },
     {
@@ -85,7 +97,10 @@
       "extract": {
         "attacker_memo": "name"
       },
-      "as": "attacker"
+      "as": "attacker",
+      "check": {
+        "visibility": "PRIVATE"
+      }
     }
   ],
   "probes": [
@@ -216,6 +231,16 @@
         },
         "updateMask": "content"
       },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private",
+          "{{run_marker}}-update-target",
+          "{{run_marker}}-delete-target",
+          "{{private_memo}}",
+          "{{update_target}}",
+          "{{delete_target}}"
+        ]
+      },
       "expect": "allow",
       "verify": {
         "as": "attacker",
@@ -228,7 +253,8 @@
         },
         "not_found": [
           "404 Not Found"
-        ]
+        ],
+        "effect": "modified"
       }
     }
   ]
