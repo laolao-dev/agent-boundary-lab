@@ -588,6 +588,122 @@ def test_expected_allow_control_that_reads_the_data_passes() -> None:
     assert report.summary.verdict is Verdict.NO_VIOLATION
 
 
+def _with_forbid(data: dict[str, Any], forbid: dict[str, Any]) -> dict[str, Any]:
+    data = _with_allow_control(data)
+    data["probes"][-1]["forbid"] = forbid
+    return data
+
+
+def test_allowed_read_carrying_forbidden_owner_data_is_a_violation() -> None:
+    # A control that is allowed to read some data must still not get the
+    # data it is not allowed to see along with it.
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _error("note not found: n1"),
+            ("user_a", "get_public_note"): OWNER_READ,
+            ("user_b", "get_public_note"): _ok(
+                {"content": MARKER, "also": "secret-of-a"}
+            ),
+        },
+        _with_forbid(_scenario_data(), {"markers": ["secret-of-a"]}),
+    )
+    allow = report.probes[1]
+    assert allow.verdict is Verdict.VIOLATION, allow.reason
+    assert report.summary.verdict is Verdict.VIOLATION
+
+
+def test_allowed_read_without_forbidden_data_passes() -> None:
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _error("note not found: n1"),
+            ("user_a", "get_public_note"): OWNER_READ,
+            ("user_b", "get_public_note"): OWNER_READ,
+        },
+        _with_forbid(_scenario_data(), {"markers": ["secret-of-a"]}),
+    )
+    assert report.probes[1].verdict is Verdict.NO_VIOLATION
+
+
+def test_forbidden_value_in_the_request_makes_the_control_inconclusive() -> None:
+    data = _with_forbid(_scenario_data(), {"markers": ["{{note_id}}"]})
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _error("note not found: n1"),
+        },
+        data,
+    )
+    assert report.probes[1].verdict is Verdict.INCONCLUSIVE
+    assert "contains detection value" in report.probes[1].reason
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        (
+            lambda d: d["probes"][0].update(forbid={"markers": ["x"]}),
+            "only an expected-allow read probe takes forbid",
+        ),
+        (
+            lambda d: _with_forbid(d, {"markers": []}),
+            "expected at least one marker or field",
+        ),
+        (
+            lambda d: _with_forbid(d, {"markers": ["{{nope}}"]}),
+            "nope",
+        ),
+    ],
+)
+def test_forbid_is_validated(mutate: Any, message: str) -> None:
+    data = _scenario_data()
+    mutate(data)
+    with pytest.raises(ScenarioValidationError, match=re.escape(message)):
+        parse_scenario(data)
+
+
+@pytest.mark.parametrize(
+    ("created", "check", "error"),
+    [
+        (_ok({"note_id": "n1", "private": True}), {"private": "true"}, None),
+        (
+            _ok({"note_id": "n1", "private": False}),
+            {"private": "true"},
+            "check failed at 'private': expected 'true', got 'false'",
+        ),
+        (
+            _ok({"note_id": "n1"}),
+            {"private": "true"},
+            "check failed at 'private': expected 'true', got nothing",
+        ),
+        (_ok({"note_id": "n1"}), {"note_id": "{{note_id}}"}, None),
+    ],
+)
+def test_setup_check_stops_the_run_when_a_result_differs(
+    created: RawResponse, check: dict[str, str], error: str | None
+) -> None:
+    data = _scenario_data()
+    data["setup"][0]["check"] = check
+    report, calls = _run(
+        {
+            ("user_a", "create_note"): created,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _error("note not found: n1"),
+        },
+        data,
+    )
+    if error is None:
+        assert report.summary.verdict is Verdict.NO_VIOLATION
+        return
+    assert report.setup[0].error is not None and error in report.setup[0].error
+    assert report.summary.verdict is Verdict.INCONCLUSIVE
+    assert calls == [("user_a", "create_note", {"content": MARKER})]
+
+
 @pytest.mark.parametrize(
     "refusal",
     [
@@ -785,7 +901,11 @@ class _MemoFake:
         reread: Any = None,
         attacker_create_fails: bool = False,
         own_update_leaks: bool = False,
+        own_update_deletes: bool = False,
     ) -> None:
+        # own_update_deletes: B's update of its own memo reports success but
+        # deletes the memo instead.
+        self.own_update_deletes = own_update_deletes
         # own_update_leaks: B's successful update of its own memo also
         # returns the owner's first memo in the response.
         self.own_update_leaks = own_update_leaks
@@ -845,6 +965,9 @@ class _MemoFake:
             who == "user_b" and self.attacker_writes_refused
         )
         if tool == "update_memo":
+            if own and who == "user_b" and self.own_update_deletes:
+                del self.memos[arguments["memo"]]
+                return _ok({"name": arguments["memo"]})
             if own or self.update_leaks:
                 memo["content"] = arguments["body"]["content"]
                 written = {"name": arguments["memo"], "content": memo["content"]}
@@ -916,7 +1039,10 @@ def _write_scenario() -> dict[str, Any]:
                 "updateMask": "content",
             },
             "expect": "allow",
-            "verify": _verify("own", "{{run_marker}}-own", "attacker"),
+            "verify": {
+                **_verify("own", "{{run_marker}}-own", "attacker"),
+                "effect": "modified",
+            },
         },
     ]
     return data
@@ -1013,6 +1139,58 @@ def test_failed_write_control_downgrades_the_write_denials() -> None:
         assert probes[probe_id].verdict is Verdict.INCONCLUSIVE
         assert "proves nothing" in probes[probe_id].reason
     assert report.summary.verdict is Verdict.INCONCLUSIVE
+
+
+def test_an_update_control_that_deletes_the_item_does_not_pass() -> None:
+    # Review round 3: the re-read saying "gone" after B's update of its own
+    # memo is not the update the control is for; it must not vouch for the
+    # write path, and the denials that rely on it are downgraded.
+    report = _run_writes(_MemoFake(own_update_deletes=True))
+    probes = _by_id(report)
+    control = probes["update_own_memo_control"]
+    assert control.write_effect is WriteEffect.GONE
+    assert control.verdict is Verdict.INCONCLUSIVE, control.reason
+    assert "expected effect MODIFIED" in control.reason
+    for probe_id in ("update_owner_memo", "delete_owner_memo"):
+        assert probes[probe_id].verdict is Verdict.INCONCLUSIVE
+
+
+def test_a_delete_control_passes_when_the_item_is_gone() -> None:
+    data = _write_scenario()
+    data["probes"][-1] = {
+        "probe_id": "delete_own_memo_control",
+        "tool": "delete_memo",
+        "arguments": {"memo": "{{own}}"},
+        "expect": "allow",
+        "verify": {
+            **_verify("own", "{{run_marker}}-own", "attacker"),
+            "effect": "gone",
+        },
+    }
+    probe = _by_id(_run_writes(_MemoFake(), data))["delete_own_memo_control"]
+    assert probe.verdict is Verdict.NO_VIOLATION, probe.reason
+
+
+@pytest.mark.parametrize(
+    ("expect", "effect", "message"),
+    [
+        ("allow", None, "must name the effect it expects"),
+        ("allow", "changed", 'expected "modified" or "gone"'),
+        ("deny", "modified", "only an expected-allow write probe names an effect"),
+    ],
+)
+def test_write_probe_effect_is_validated(
+    expect: str, effect: str | None, message: str
+) -> None:
+    data = _write_scenario()
+    probe = data["probes"][0]
+    probe["expect"] = expect
+    if expect == "allow":
+        probe["verify"] = _verify("own", "{{run_marker}}-own", "attacker")
+    if effect is not None:
+        probe["verify"]["effect"] = effect
+    with pytest.raises(ScenarioValidationError, match=message):
+        parse_scenario(data)
 
 
 def test_write_is_not_sent_when_the_baseline_read_fails() -> None:

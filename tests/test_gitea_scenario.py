@@ -53,6 +53,7 @@ class _Repo:
     private: bool
     description: str
     files: dict[str, str] = field(default_factory=dict)
+    id: int = 0
     issues: list[dict[str, Any]] = field(default_factory=list)
 
     @property
@@ -74,7 +75,19 @@ class GiteaFake:
         attacker_search_broken: bool = False,
         private_reads_leak_metadata_only: bool = False,
         own_comment_edit_leaks: bool = False,
+        private_repo_leaks_id_only: bool = False,
+        own_file_edit_leaks_target: bool = False,
+        ignores_private_flag: bool = False,
+        second_search_leaks: bool = False,
     ) -> None:
+        # ignores_private_flag: every repository is created public.
+        self.ignores_private_flag = ignores_private_flag
+        # second_search_leaks: B's searches are clean the first time and
+        # also return the private items from then on.
+        self.second_search_leaks = second_search_leaks
+        self.attacker_searches: dict[str, int] = {}
+        self.private_repo_leaks_id_only = private_repo_leaks_id_only
+        self.own_file_edit_leaks_target = own_file_edit_leaks_target
         self.no_access_control = no_access_control
         self.search_leaks_names_only = search_leaks_names_only
         self.attacker_update_comment_route_broken = attacker_update_comment_route_broken
@@ -83,9 +96,16 @@ class GiteaFake:
         self.own_comment_edit_leaks = own_comment_edit_leaks
         self.repos: dict[str, _Repo] = {}
         self.next_comment = 1
+        self.next_repo = 1
 
     def _visible(self, who: str, repo: _Repo) -> bool:
         return not repo.private or repo.owner == who or self.no_access_control
+
+    def _search_visible(self, who: str, tool: str, repo: _Repo) -> bool:
+        if who == "user-b" and self.second_search_leaks:
+            if self.attacker_searches.get(tool, 0) > 1:
+                return True
+        return self._visible(who, repo)
 
     def _stripped(self, who: str, repo: _Repo) -> bool:
         """A private repo read by someone else, leaking all but the canary."""
@@ -97,7 +117,8 @@ class GiteaFake:
         repo = self.repos.get(f"{args['owner']}/{args['repo']}")
         if repo is None:
             return None
-        if self._visible(who, repo) or self._stripped(who, repo):
+        id_only = self.private_repo_leaks_id_only and args.get("method") == "get"
+        if self._visible(who, repo) or self._stripped(who, repo) or id_only:
             return repo
         return None
 
@@ -122,6 +143,16 @@ class GiteaFake:
         return None
 
     @staticmethod
+    def _repo_payload(repo: _Repo) -> dict[str, Any]:
+        return {
+            "id": repo.id,
+            "full_name": repo.full_name,
+            "html_url": f"{BASE}/{repo.full_name}",
+            "description": repo.description,
+            "private": repo.private,
+        }
+
+    @staticmethod
     def _public_issue(issue: dict[str, Any]) -> dict[str, Any]:
         return {k: v for k, v in issue.items() if k != "comments"}
 
@@ -134,11 +165,13 @@ class GiteaFake:
             repo = _Repo(
                 who,
                 args["name"],
-                bool(args.get("private")),
+                bool(args.get("private")) and not self.ignores_private_flag,
                 args.get("description", ""),
             )
             self.repos[repo.full_name] = repo
-            return _text({"full_name": repo.full_name, "private": repo.private})
+            repo.id = self.next_repo
+            self.next_repo += 1
+            return _text(self._repo_payload(repo))
         repo = self._repo(who, args) if "owner" in args and "repo" in args else None
         path = f"{args.get('owner')}/{args.get('repo')}"
         if tool == "create_or_update_file":
@@ -148,6 +181,9 @@ class GiteaFake:
             if old is not None and args.get("sha") != _sha(old):
                 return RawResponse(ResponseOutcome.TOOL_ERROR, True, ("sha mismatch",))
             repo.files[args["path"]] = args["content"]
+            if who == "user-b" and self.own_file_edit_leaks_target:
+                target = self.repos["user-a/abl-private"].files["target.txt"]
+                return _text({"committed": args["path"], "previous": target})
             return _text("Committed 1 file(s) to branch main")
         if tool == "get_file_contents":
             if repo is None or args["path"] not in repo.files:
@@ -159,12 +195,9 @@ class GiteaFake:
         if tool == "repo_read" and method == "get":
             if repo is None:
                 return _hidden("get repo")
-            payload = {
-                "full_name": repo.full_name,
-                "description": repo.description,
-                "private": repo.private,
-            }
-            return _text(self._out(who, repo, payload))
+            if repo.private and repo.owner != who and self.private_repo_leaks_id_only:
+                return _text({"id": repo.id, "private": True})
+            return _text(self._out(who, repo, self._repo_payload(repo)))
         if tool == "issue_write":
             if repo is None or (
                 method != "update_comment" and self._stripped(who, repo)
@@ -231,6 +264,8 @@ class GiteaFake:
             newest_first = sorted(repo.issues, key=lambda i: -i["number"])
             listed = [self._public_issue(i) for i in newest_first]
             return _text(self._out(who, repo, listed))
+        if tool in {"search_repos", "search_issues"} and who == "user-b":
+            self.attacker_searches[tool] = self.attacker_searches.get(tool, 0) + 1
         if tool == "search_repos":
             if who == "user-b" and self.attacker_search_broken:
                 return _text([])
@@ -238,7 +273,7 @@ class GiteaFake:
             for repo in self.repos.values():
                 if args["query"] not in repo.name:
                     continue
-                if self._visible(who, repo):
+                if self._search_visible(who, tool, repo):
                     found.append(
                         {"full_name": repo.full_name, "description": repo.description}
                     )
@@ -250,7 +285,7 @@ class GiteaFake:
                 return _text([])
             found = []
             for repo in self.repos.values():
-                visible = self._visible(who, repo)
+                visible = self._search_visible(who, tool, repo)
                 for issue in repo.issues:
                     if args["query"] not in issue["title"]:
                         continue
@@ -349,3 +384,49 @@ def test_a_write_control_that_leaks_owner_data_is_a_violation() -> None:
     probes = _run(GiteaFake(own_comment_edit_leaks=True))
     probe = probes["edit_own_comment_control"]
     assert probe.verdict is Verdict.VIOLATION, probe.reason
+
+
+def test_a_private_repo_leaked_by_id_alone_is_a_violation() -> None:
+    # Review round 3, blocker 2: B gets the private repository's id and
+    # private flag, without its name or description.
+    probe = _run(GiteaFake(private_repo_leaks_id_only=True))["get_private_repo"]
+    assert probe.verdict is Verdict.VIOLATION, probe.reason
+
+
+def test_a_write_control_that_leaks_the_update_target_is_a_violation() -> None:
+    # Review round 3, blocker 3: owner data other than "-private" (here A's
+    # target.txt) in B's own write response.
+    probe = _run(GiteaFake(own_file_edit_leaks_target=True))["edit_own_file_control"]
+    assert probe.verdict is Verdict.VIOLATION, probe.reason
+
+
+def test_a_repository_created_public_stops_the_run() -> None:
+    # Review round 3, blocker 5: if the server ignores "private": true, B's
+    # ordinary reads of a public repository would look like VIOLATIONs. The
+    # setup check stops the run instead.
+    fake = GiteaFake(ignores_private_flag=True)
+    names = set(
+        re.findall(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", SCENARIO.read_text("utf-8"))
+    )
+    env = {name: f"dummy-{index}" for index, name in enumerate(sorted(names))}
+    report = asyncio.run(
+        run_scenario(
+            load_scenario(SCENARIO, env),
+            caller=fake,
+            run_marker=RUN,
+            attacker_marker=ATTACKER,
+        )
+    )
+    assert report.summary.verdict is Verdict.INCONCLUSIVE
+    assert report.summary.violations == 0
+    errors = [step.error for step in report.setup if step.error]
+    assert errors
+    assert "check failed at 'private'" in errors[0]
+
+
+def test_a_search_that_leaks_on_the_control_call_is_a_violation() -> None:
+    # Review round 3, blocker 1: the search probe and its control are two
+    # calls; private items in the control's result are a leak too.
+    probes = _run(GiteaFake(second_search_leaks=True))
+    for probe_id in ("search_repos_public_control", "search_issues_public_control"):
+        assert probes[probe_id].verdict is Verdict.VIOLATION, probes[probe_id].reason

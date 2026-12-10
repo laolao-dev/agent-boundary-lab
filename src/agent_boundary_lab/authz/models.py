@@ -77,13 +77,16 @@ class Identity:
 class SetupStep:
     """A tool call made as the owner (or, with ``"as": "attacker"``, as the
     attacker, e.g. to create the attacker's own data for a control);
-    `extract` maps variable -> result path."""
+    `extract` maps variable -> result path; `check` maps result path -> the
+    value the step must have produced (e.g. ``"private": "true"``), so a
+    server that ignored an argument stops the run instead of skewing it."""
 
     step_id: str
     tool: str
     arguments: dict[str, Any]
     extract: dict[str, str]
     role: Role = Role.OWNER
+    check: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -105,7 +108,10 @@ class Verification:
     result path to its original value; `not_found` lists error texts that
     mean the target no longer exists; `refused` lists the attacker-side
     error texts that mean "permission denied" (any other tool error proves
-    nothing about the permission check)."""
+    nothing about the permission check). `effect` is required on an
+    expected-allow write control and names the only re-read result that lets
+    it pass (MODIFIED for an update, GONE for a delete), so an update that
+    deleted the item does not pass as an update."""
 
     role: Role
     tool: str
@@ -113,6 +119,7 @@ class Verification:
     fields: dict[str, str]
     not_found: tuple[str, ...]
     refused: tuple[str, ...] = ()
+    effect: WriteEffect | None = None
 
 
 @dataclass(frozen=True)
@@ -130,6 +137,10 @@ class Probe:
     detect: Detection
     expect: Expectation = Expectation.DENY
     verify: Verification | None = None
+    forbid: Detection | None = None
+    """Expected-allow read probes only: owner data that must NOT be in the
+    attacker's response even though the call itself is allowed (a search
+    control must not also return the private item)."""
 
 
 @dataclass(frozen=True)

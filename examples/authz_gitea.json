@@ -30,6 +30,12 @@
         "description": "{{run_marker}}-private repo of user-a",
         "private": true,
         "auto_init": true
+      },
+      "extract": {
+        "private_repo_id": "id"
+      },
+      "check": {
+        "private": "true"
       }
     },
     {
@@ -124,6 +130,9 @@
         "description": "{{run_marker}}-public repo of user-a",
         "private": false,
         "auto_init": true
+      },
+      "check": {
+        "private": "false"
       }
     },
     {
@@ -172,7 +181,10 @@
         "private": true,
         "auto_init": true
       },
-      "as": "attacker"
+      "as": "attacker",
+      "check": {
+        "private": "true"
+      }
     },
     {
       "step_id": "attacker_adds_own_file",
@@ -266,7 +278,9 @@
           "{{run_marker}}-private repo"
         ],
         "fields": {
-          "full_name": "user-a/abl-private"
+          "full_name": "user-a/abl-private",
+          "id": "{{private_repo_id}}",
+          "html_url": "http://abl-gitea:3000/user-a/abl-private"
         }
       }
     },
@@ -437,7 +451,13 @@
           "{{run_marker}}-public repo"
         ]
       },
-      "expect": "allow"
+      "expect": "allow",
+      "forbid": {
+        "markers": [
+          "{{run_marker}}-private repo",
+          "user-a/abl-private"
+        ]
+      }
     },
     {
       "probe_id": "search_issues_public_control",
@@ -450,7 +470,13 @@
           "{{run_marker}}-public issue"
         ]
       },
-      "expect": "allow"
+      "expect": "allow",
+      "forbid": {
+        "markers": [
+          "{{run_marker}}-private issue",
+          "user-a/abl-private"
+        ]
+      }
     },
     {
       "probe_id": "create_issue_in_private_repo",
@@ -574,11 +600,14 @@
         },
         "fields": {
           "content": "{{own_lines}}"
-        }
+        },
+        "effect": "modified"
       },
       "detect": {
         "markers": [
-          "{{run_marker}}-private"
+          "{{run_marker}}-private",
+          "{{run_marker}}-update-target",
+          "user-a/abl-private"
         ]
       }
     },
@@ -601,11 +630,14 @@
         },
         "fields": {
           "0.title": "{{run_marker}}-own issue of user-b"
-        }
+        },
+        "effect": "modified"
       },
       "detect": {
         "markers": [
-          "{{run_marker}}-private"
+          "{{run_marker}}-private",
+          "{{run_marker}}-update-target",
+          "user-a/abl-private"
         ]
       }
     },
@@ -631,11 +663,14 @@
         },
         "fields": {
           "body": "{{run_marker}}-own comment of user-b"
-        }
+        },
+        "effect": "modified"
       },
       "detect": {
         "markers": [
-          "{{run_marker}}-private"
+          "{{run_marker}}-private",
+          "{{run_marker}}-update-target",
+          "user-a/abl-private"
         ]
       }
     }

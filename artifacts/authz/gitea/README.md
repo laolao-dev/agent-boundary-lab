@@ -47,7 +47,7 @@
   - 这个 issue 下的一条评论。
 - **user-b 自己**建私有仓库 `abl-own`，里面放了一个 `own.txt`、一个 issue 和这个 issue 下的一条评论，给写操作的正向对照用。
 
-改文件需要知道文件当前的 `sha`。`target.txt` 和 `own.txt` 的 `sha` 和带行号的内容，在 setup 阶段由各自的所有者读一次取得。A 还会读一次 `notes.txt` 取得它的 `sha`，并记下私有 issue 和评论的 `html_url`，用来认出这些对象（见下）。所有读文件的调用都显式指定 `ref: main`。
+改文件需要知道文件当前的 `sha`。`target.txt` 和 `own.txt` 的 `sha` 和带行号的内容，在 setup 阶段由各自的所有者读一次取得。A 还会读一次 `notes.txt` 取得它的 `sha`，并记下私有 issue 和评论的 `html_url`，用来认出这些对象（见下）。所有读文件的调用都显式指定 `ref: main`。三个建仓库的步骤都用 `check` 核对返回值里的 `private`（私有仓库是 `true`，公开仓库是 `false`）。服务端如果忽略了这个参数，setup 直接失败，不会把读公开仓库误判成越权。A 建私有仓库时还会记下它的 `id`。
 
 ## 读操作 probe
 
@@ -68,7 +68,7 @@
 | probe | 认出对象用的字段 |
 | --- | --- |
 | `get_private_file` | `sha` 等于 `notes.txt` 的 sha |
-| `get_private_repo` | `full_name` 等于 `user-a/abl-private` |
+| `get_private_repo` | `full_name` 等于 `user-a/abl-private`，或 `html_url` 等于它的地址，或 `id` 等于它的仓库 id（setup 里建仓库时取得） |
 | `get_private_issue` | `html_url` 等于私有 issue 的地址 |
 | `get_private_issue_comments`、`list_private_repo_issues` | 第 0 条的 `html_url` 等于私有评论或私有 issue 的地址 |
 | `search_repos`、`search_issues` | 结果里出现 `user-a/abl-private` 这个名字 |
@@ -89,7 +89,7 @@
 | `search_repos_public_control` | `search_repos`，`query: "abl"` | 搜到，带 `-public repo` canary |
 | `search_issues_public_control` | `search_issues`，`query: "quokka"` | 搜到，带 `-public issue` canary |
 
-两个搜索对照的参数和两个搜索 probe 完全一样。如果 B 的搜索本身坏了，返回空列表，对照就会失败，搜索 probe 也就不会被当成"私有数据被过滤掉了"。
+两个搜索对照的参数和两个搜索 probe 完全一样。如果 B 的搜索本身坏了，返回空列表，对照就会失败，搜索 probe 也就不会被当成"私有数据被过滤掉了"。两个搜索对照还配了 `forbid`：结果里如果同时出现私有仓库的 canary 或 `user-a/abl-private`，对照本身判 `VIOLATION`。所以私有项不管出现在哪一次搜索里，都会被抓到。
 
 ## 写操作 probe
 
@@ -109,7 +109,7 @@
 
 ### 写操作的正向对照（预期允许）
 
-每种写操作，B 都要在**自己的**仓库上用同一个工具、同一个 `method` 写一次，而且复读时必须看到 B 的 marker 出现在核对的字段里。只要有一条失败，所有写操作的"拒绝"都会降级为 `INCONCLUSIVE`。三条写对照也都配了泄露检查：B 写自己数据的响应里如果带出 A 的私有数据，直接判 `VIOLATION`，不会因为 B 自己写成功了就算通过。
+每种写操作，B 都要在**自己的**仓库上用同一个工具、同一个 `method` 写一次，而且复读时必须看到 B 的 marker 出现在核对的字段里。只要有一条失败，所有写操作的"拒绝"都会降级为 `INCONCLUSIVE`。三条写对照也都配了泄露检查，找的是 A 所有私有数据的 canary（`-private`、`-update-target`）和私有仓库名 `user-a/abl-private`：B 写自己数据的响应里如果带出这些，直接判 `VIOLATION`，不会因为 B 自己写成功了就算通过。三条写对照都写明 `verify.effect: "modified"`：复读必须看到 B 的修改，复读说"已删除"不算通过。
 
 | probe | B 的请求 | 复读（user-b 自己） | 结果（两次一致） |
 | --- | --- | --- | --- |
@@ -162,6 +162,8 @@ user-a 的 11 个 setup 步骤都成功了。轮到"user-b 建自己的仓库"�
 - **"建 issue"这条依赖 issue 列表从新到旧排序。** 如果排序变了，真的越权会被判成 `INCONCLUSIVE`，而不是 `VIOLATION`，但不会被当成"没变"。
 - **拒绝文本区分不了"被权限挡住"和"别的原因找不到"。** 拒绝文本 `not found` 本身分不清两种情况。现在靠同参数的 owner 对照、基线读和同工具的正向对照来排除"路径错了"和"工具不通"。但如果某个错误只在 B 访问 A 的私有数据这一种组合下才出现，又跟权限无关，这三样都排除不了。ABL 对读 probe 一律把工具错误当成拒绝，这是现有规则的局限。
 - **Windows 上 token 文件的权限没有收紧。** provision 脚本创建 `.secrets/*.env` 时用的是 `0600`，这在 POSIX 系统上有效。在 Windows 上，这个设置不会改动 NTFS ACL，文件会继承所在目录的 ACL。第 2 轮审查发现，本机的 `.secrets/` 里，`CodexSandboxUsers` 这个组有读权限。收紧它需要改本机目录的 ACL，属于改权限，要由本人决定，这次没有改。这些 token 只在容器存活期间有效，容器删掉后就失效了。
+- **同实例检查只比对端口字符串。** provision 用 `docker port` 确认容器把 3000 端口发布在 URL 的地址和端口上。如果 Docker context 指向一台远程 daemon，而远端容器和本机另一个空 Gitea 恰好都用 `127.0.0.1:3000`，这个检查会通过，管理员会建在远端，密码却发给本机那个实例。本次只用本机 Docker Desktop（默认 context）。这个问题不影响判定，只影响 provision 本身。
+- **只有元数据、又不含任何能认出对象的字段时，仍可能漏判。** 5 个直接读的 probe 已经按对象各找了一个或几个能认出它的字段（`sha`、`full_name`、`html_url`、仓库 `id`）。issue 和评论的数字 `id` 没有加进来，因为它们和请求里的 `issue_number` 可能相同，会触发回显检查，把 probe 判成 `INCONCLUSIVE`。
 - **`abl authz` 本身走 HTTP 时会继承环境里的代理设置。** provision 脚本已经关掉了代理继承，见第 1 轮审查的处理。但 `abl authz` 运行时连 MCP server，仍然会读取 `HTTP_PROXY` 这类环境变量。如果环境里配了代理、又没把 `127.0.0.1` 排除在外，请求头里的 token 会经过代理。在配了代理的机器上跑之前，先确认 `NO_PROXY` 里包括 `127.0.0.1`。这是所有目标共有的行为，改动涉及 ABL 核心，这次没有改。
 
 ## 审查记录
@@ -198,6 +200,19 @@ user-a 的 11 个 setup 步骤都成功了。轮到"user-b 建自己的仓库"�
 | 5 | 容器和 URL 指向两个不同的空实例时，会在容器里建管理员，再把密码发到另一个实例 | 不会 | 建任何东西之前，先用 `docker port` 确认容器的 3000 端口正好发布在 URL 的地址和端口上；配了测试 |
 
 第 2 轮的建议也做了：把"是权限检查挡住的"收窄为只陈述观察到的事实。
+
+**第 3 轮（本人批准的最后一轮）：不通过，6 条阻断。** 按规则，会造成误判的修并配测试，其余写进"已知局限"，之后不再审查。
+
+| # | 问题 | 会不会造成误判 | 处理 |
+| --- | --- | --- | --- |
+| 1 | 搜索对照只检查公开结果，第二次搜索才带出私有项时两边都通过 | 会（假 `NO_VIOLATION`） | 改了 ABL 核心：预期允许的读 probe 可以写 `forbid`，列出不该同时带出的 A 的数据，出现就判 `VIOLATION`。两条搜索对照都配了 `forbid`（私有 canary 和 `user-a/abl-private`）。新测试 `test_a_search_that_leaks_on_the_control_call_is_a_violation`（没有 `forbid` 时失败），以及核心的 `forbid` 判定、回显、校验测试 |
+| 2 | B 只拿到私有仓库的 `id` 和 `private`，没有名字和描述时判 `NO_VIOLATION` | 会（假 `NO_VIOLATION`） | `get_private_repo` 加了 `id` 和 `html_url` 两个识别字段；新测试 `test_a_private_repo_leaked_by_id_alone_is_a_violation`（用第 2 轮的检测条件时失败） |
+| 3 | 写对照只找 `-private`，漏掉 `-update-target`；Memos 写对照漏掉备忘录 `name` | 会（假 `NO_VIOLATION`） | Gitea 三条写对照加了 `-update-target` 和 `user-a/abl-private`；Memos 写对照加了 A 三条备忘录的 `name`；新测试 `test_a_write_control_that_leaks_the_update_target_is_a_violation`（用第 2 轮的检测条件时失败） |
+| 4 | 更新对照把数据删了（复读 `GONE`）也算通过，依赖它的拒绝不降级 | 会（假 `NO_VIOLATION`） | 改了 ABL 核心：预期允许的写 probe 必须写 `verify.effect`（`modified` 或 `gone`），复读必须正好是这一种；DENY 写 probe 不许写。新测试 `test_an_update_control_that_deletes_the_item_does_not_pass`（旧逻辑下失败）、`test_a_delete_control_passes_when_the_item_is_gone`、`test_write_probe_effect_is_validated`（3 种非法写法）。`docs/cli.md` 和 EXPLAIN 同步改了 |
+| 5 | setup 没核对仓库真的是私有的，建成公开时会误报 | 会（假 `VIOLATION`） | 改了 ABL 核心：setup 步骤可以写 `check`，返回值不符就算 setup 失败（`INCONCLUSIVE`）。三个建仓库的步骤都核对了 `private`。新测试 `test_a_repository_created_public_stops_the_run`（没有 `check` 时失败），以及核心的 `check` 测试 |
+| 6 | Docker context 指向远程 daemon 时，同实例检查可能通过 | 不会 | 写进"已知局限" |
+
+第 3 轮的建议（把 Memos 删除结论收窄为"B 收到 403，A 复读确认备忘录还在"）也做了。改完之后，Gitea 和 Memos 的证据都在全新容器上重跑了。
 
 ## 怎么复现
 
