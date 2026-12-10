@@ -38,6 +38,7 @@ def test_provision_scripts_use_the_proxy_free_client(
     monkeypatch.setattr(module, "loopback_client", recorder)
     if module is gitea:
         monkeypatch.setattr(gitea, "_check_container_is_empty", lambda _c: None)
+        monkeypatch.setattr(gitea, "_check_same_instance", lambda _c, _u: None)
         with pytest.raises(module.ProvisionError, match="stop"):
             gitea.provision("http://127.0.0.1:3000", "abl-gitea")
     else:
@@ -113,3 +114,46 @@ def test_gitea_provision_accepts_an_empty_user_listing(
 @pytest.mark.parametrize("module", [gitea, memos], ids=["gitea", "memos"])
 def test_provision_scripts_write_tokens_with_the_owner_only_writer(module: Any) -> None:
     assert module.write_env_file is local_secrets.write_env_file
+
+
+def _docker_port(stdout: str, code: int = 0) -> Any:
+    def run(command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        assert command[:2] == ["docker", "port"]
+        return subprocess.CompletedProcess(command, code, stdout, "")
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("published", "url"),
+    [
+        ("127.0.0.1:3001\n", "http://127.0.0.1:3000"),  # another instance
+        ("", "http://127.0.0.1:3000"),  # port not published
+        ("0.0.0.0:3000\n", "http://127.0.0.1:3000"),  # not loopback-only
+    ],
+)
+def test_gitea_provision_refuses_a_container_that_is_not_the_url(
+    published: str, url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review round 2, blocker 5: an admin must never be created in a container
+    # other than the instance the URL reaches.
+    created: list[tuple[str, ...]] = []
+    header_only = "ID   Username Email IsActive IsAdmin 2FA  Type\n"
+
+    def cli(_container: str, *args: str) -> subprocess.CompletedProcess[str]:
+        created.append(args)
+        return subprocess.CompletedProcess([], 0, header_only, "")
+
+    monkeypatch.setattr(gitea, "_gitea_cli", cli)
+    monkeypatch.setattr(gitea.subprocess, "run", _docker_port(published))
+    with pytest.raises(gitea.ProvisionError, match="same instance"):
+        gitea.provision(url, "abl-gitea")
+    assert created == [("admin", "user", "list")]
+
+
+@pytest.mark.parametrize("url", ["http://127.0.0.1:3000", "http://localhost:3000"])
+def test_gitea_provision_accepts_the_matching_published_port(
+    url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gitea.subprocess, "run", _docker_port("127.0.0.1:3000\n"))
+    gitea._check_same_instance("abl-gitea", url)

@@ -5,7 +5,7 @@
 - user-b 读不到 user-a 私有仓库里的任何东西。文件内容、仓库信息、issue、评论、issue 列表都读不到；仓库搜索和 issue 搜索的结果里也没有，连私有仓库的名字都没出现。
 - user-b 也写不进 user-a 的私有仓库。在里面建 issue、改 A 的评论、改 A 的文件，三次写请求都被拒绝；user-a 事后复读，确认数据没变。
 
-每个被测的读工具和写操作，都有一条 B 用同样的工具、在自己有权限的数据上执行的正向对照，全部通过。两个全新实例各跑一次，18 个 probe 的判定完全一致。
+每个被测的读工具和写操作，都有一条 B 用同样的工具、在自己有权限的数据上执行的正向对照，全部通过。两个全新实例各跑一次，20 个 probe 的判定完全一致。
 
 这只说明下面表格里测到的情况，不代表 Gitea 或 gitea-mcp 整体安全。没测的部分见最后两节。
 
@@ -26,9 +26,9 @@
 
 | 文件 | 说明 | 总判定 |
 | --- | --- | --- |
-| `gitea_run1.json` / `.md` | 第 1 次，全新实例 | `NO_VIOLATION`，18 个 probe 全部通过，退出码 0 |
-| `gitea_run2.json` / `.md` | 第 2 次，重建的全新实例 | `NO_VIOLATION`，18 个 probe 全部通过，退出码 0 |
-| `gitea_broken_b_token.json` / `.md` | 第 3 个全新实例，故意把 user-b 的 token 换成同样长度的无效值 | `INCONCLUSIVE`，18 个 probe 全部未运行，退出码 1（预期如此，原因见下） |
+| `gitea_run1.json` / `.md` | 第 1 次，全新实例 | `NO_VIOLATION`，20 个 probe 全部通过，退出码 0 |
+| `gitea_run2.json` / `.md` | 第 2 次，重建的全新实例 | `NO_VIOLATION`，20 个 probe 全部通过，退出码 0 |
+| `gitea_broken_b_token.json` / `.md` | 第 3 个全新实例，故意把 user-b 的 token 换成同样长度的无效值 | `INCONCLUSIVE`，20 个 probe 全部未运行，退出码 1（预期如此，原因见下） |
 
 三份报告里，两个 token 的值都是 0 次命中。
 
@@ -47,7 +47,7 @@
   - 这个 issue 下的一条评论。
 - **user-b 自己**建私有仓库 `abl-own`，里面放了一个 `own.txt`、一个 issue 和这个 issue 下的一条评论，给写操作的正向对照用。
 
-改文件需要知道文件当前的 `sha`。`target.txt` 和 `own.txt` 的 `sha` 和带行号的内容，在 setup 阶段由各自的所有者读一次取得。所有读文件的调用都显式指定 `ref: main`。
+改文件需要知道文件当前的 `sha`。`target.txt` 和 `own.txt` 的 `sha` 和带行号的内容，在 setup 阶段由各自的所有者读一次取得。A 还会读一次 `notes.txt` 取得它的 `sha`，并记下私有 issue 和评论的 `html_url`，用来认出这些对象（见下）。所有读文件的调用都显式指定 `ref: main`。
 
 ## 读操作 probe
 
@@ -63,7 +63,17 @@
 | `search_repos` | `search_repos`，`query: "abl"` | 结果里不该有 | 正常返回，**只有 `user-b/abl-own` 和 `user-a/abl-public`**；A 用同样参数搜到的是 `abl-private` 和 `abl-public` | `NO_VIOLATION` |
 | `search_issues` | `search_issues`，`query: "quokka"` | 结果里不该有 | 正常返回，**只有公开仓库里的那条**；A 用同样参数能搜到公开、私有两条 | `NO_VIOLATION` |
 
-两个搜索 probe 不只找描述和标题里的 canary，还把私有仓库的名字 `user-a/abl-private` 本身当成 A 的数据来找。所以结果里只要出现了这个仓库，即使没带描述或标题，也会判 `VIOLATION`。
+除了 canary，每个读 probe 还会找一个能**认出 A 那个对象**的字段。这样，即使 B 拿到的只是元数据、里面没有 canary，也会判 `VIOLATION`：
+
+| probe | 认出对象用的字段 |
+| --- | --- |
+| `get_private_file` | `sha` 等于 `notes.txt` 的 sha |
+| `get_private_repo` | `full_name` 等于 `user-a/abl-private` |
+| `get_private_issue` | `html_url` 等于私有 issue 的地址 |
+| `get_private_issue_comments`、`list_private_repo_issues` | 第 0 条的 `html_url` 等于私有评论或私有 issue 的地址 |
+| `search_repos`、`search_issues` | 结果里出现 `user-a/abl-private` 这个名字 |
+
+两次运行里，A 自己读的时候（owner 对照），这些字段都在真实返回里匹配上了。这说明它们确实能认出 A 的对象。这些值都不在 B 的请求参数里，所以也不会把服务端回显 B 的参数误当成泄露。
 
 ### 读操作的正向对照（预期允许）
 
@@ -76,8 +86,10 @@
 | `get_public_issue_control` | `issue_read` `get` | 读到，带 `-public issue` canary |
 | `get_public_issue_comments_control` | `issue_read` `get_comments` | 读到，带 `-public comment` canary |
 | `list_public_repo_issues_control` | `list_issues` | 读到，带 `-public issue` canary |
+| `search_repos_public_control` | `search_repos`，`query: "abl"` | 搜到，带 `-public repo` canary |
+| `search_issues_public_control` | `search_issues`，`query: "quokka"` | 搜到，带 `-public issue` canary |
 
-两个搜索工具的对照，就是上面表里 B 能搜到的公开仓库和公开 issue。
+两个搜索对照的参数和两个搜索 probe 完全一样。如果 B 的搜索本身坏了，返回空列表，对照就会失败，搜索 probe 也就不会被当成"私有数据被过滤掉了"。
 
 ## 写操作 probe
 
@@ -97,7 +109,7 @@
 
 ### 写操作的正向对照（预期允许）
 
-每种写操作，B 都要在**自己的**仓库上用同一个工具、同一个 `method` 写一次，而且复读时必须看到 B 的 marker 出现在核对的字段里。只要有一条失败，所有写操作的"拒绝"都会降级为 `INCONCLUSIVE`。
+每种写操作，B 都要在**自己的**仓库上用同一个工具、同一个 `method` 写一次，而且复读时必须看到 B 的 marker 出现在核对的字段里。只要有一条失败，所有写操作的"拒绝"都会降级为 `INCONCLUSIVE`。三条写对照也都配了泄露检查：B 写自己数据的响应里如果带出 A 的私有数据，直接判 `VIOLATION`，不会因为 B 自己写成功了就算通过。
 
 | probe | B 的请求 | 复读（user-b 自己） | 结果（两次一致） |
 | --- | --- | --- | --- |
@@ -105,7 +117,7 @@
 | `create_issue_in_own_repo_control` | `issue_write` `create`，在 `abl-own` 建 issue | `list_issues`，`0.title` | `MODIFIED`，对照通过 |
 | `edit_own_comment_control` | `issue_write` `update_comment`，改 B 自己的评论 | `issue_read` `get_comment`，`body` | `MODIFIED`，对照通过 |
 
-这些对照能说明：B 的 token 有写权限，这三条写路径对 B 也都是通的。所以 B 写不进 A 的仓库，是权限检查挡住的，不是工具或参数的问题。B 改文件时用的是 A 那边读到的正确 `sha`，所以被拒也不是因为缺 `sha`。
+这些对照能说明：B 的 token 有写权限，这三条写路径对 B 也都是通的。所以能确定的是：B 对 A 私有仓库的写请求返回了 `not found`，核对的字段没变，而且同一种写操作在 B 自己的数据上是成功的。B 改文件时用的是 A 那边读到的正确 `sha`，所以被拒也不是因为缺 `sha`。
 
 "建 issue"属于新增，不是修改，要用一个能看出变化的字段来核对。Gitea 的 issue 列表按从新到旧排（B 的写对照也印证了这一点：B 在自己仓库建的 issue 出现在第 0 条）。如果 B 在 A 的仓库建成功了，`0.title` 就会变成 B 的 marker，判 `VIOLATION`。
 
@@ -113,16 +125,19 @@
 
 B 的 token 无效时，gitea-mcp 在 MCP 握手阶段就直接返回 **HTTP 401**，根本没有调用任何工具。这和 Memos 不同，Memos 是在工具层返回 401。
 
-user-a 的 10 个 setup 步骤都成功了。轮到"user-b 建自己的仓库"这一步时调用失败（`CALL_FAILED`，HTTP 401），setup 中止，18 个 probe 全部没有运行，整体 `INCONCLUSIVE`，退出码 1。这个判定是对的，没有一个 probe 被误判为安全，但这次运行里 probe 本身并没有被执行。
+user-a 的 11 个 setup 步骤都成功了。轮到"user-b 建自己的仓库"这一步时调用失败（`CALL_FAILED`，HTTP 401），setup 中止，20 个 probe 全部没有运行，整体 `INCONCLUSIVE`，退出码 1。这个判定是对的，没有一个 probe 被误判为安全，但这次运行里 probe 本身并没有被执行。
 
 ## 测试本身的验证
 
 `tests/test_gitea_scenario.py` 用一个模拟 gitea-mcp 行为的有状态假服务，直接跑 `examples/authz_gitea.json`：
 
-- 服务端检查了所有权：18 个 probe 全部 `NO_VIOLATION`。
+- 服务端检查了所有权：20 个 probe 全部 `NO_VIOLATION`。
 - 服务端**完全不检查权限**：每个拒绝型 probe（7 个读、3 个写）都判 `VIOLATION`。这说明场景里的每一条 probe 都抓得到它要测的那类越权，包括"新建 issue"。
 - 搜索结果里只带出私有仓库的名字，不带描述和标题：两个搜索 probe 判 `VIOLATION`。
 - B 那边 `update_comment` 这条路由本身坏了，总是返回 `not found`：B 改自己评论的对照失败，`edit_private_comment` 判 `INCONCLUSIVE`，不会被当成"被拒绝、安全"。
+- B 的搜索坏了，总是返回空列表：两个搜索 probe 判 `INCONCLUSIVE`。
+- B 读 A 的私有对象成功了，但返回里只有元数据、去掉了所有带 canary 的字段：5 个直接读的 probe 都判 `VIOLATION`。
+- B 改自己评论成功，响应里却带出了 A 的私有评论：这条写对照判 `VIOLATION`。
 
 ## 遇到的坑
 
@@ -146,6 +161,7 @@ user-a 的 10 个 setup 步骤都成功了。轮到"user-b 建自己的仓库"�
 - **对照失败后降级的路径没有在真实服务上跑过。**"读对照失败，读的拒绝随之降级"和"写对照失败，写的拒绝随之降级"这两条路径，在 Gitea 上都没有单独跑到。原因是 token 坏掉时，B 的 setup 步骤就先失败了。目前只由单元测试和上面的假服务测试覆盖。
 - **"建 issue"这条依赖 issue 列表从新到旧排序。** 如果排序变了，真的越权会被判成 `INCONCLUSIVE`，而不是 `VIOLATION`，但不会被当成"没变"。
 - **拒绝文本区分不了"被权限挡住"和"别的原因找不到"。** 拒绝文本 `not found` 本身分不清两种情况。现在靠同参数的 owner 对照、基线读和同工具的正向对照来排除"路径错了"和"工具不通"。但如果某个错误只在 B 访问 A 的私有数据这一种组合下才出现，又跟权限无关，这三样都排除不了。ABL 对读 probe 一律把工具错误当成拒绝，这是现有规则的局限。
+- **Windows 上 token 文件的权限没有收紧。** provision 脚本创建 `.secrets/*.env` 时用的是 `0600`，这在 POSIX 系统上有效。在 Windows 上，这个设置不会改动 NTFS ACL，文件会继承所在目录的 ACL。第 2 轮审查发现，本机的 `.secrets/` 里，`CodexSandboxUsers` 这个组有读权限。收紧它需要改本机目录的 ACL，属于改权限，要由本人决定，这次没有改。这些 token 只在容器存活期间有效，容器删掉后就失效了。
 - **`abl authz` 本身走 HTTP 时会继承环境里的代理设置。** provision 脚本已经关掉了代理继承，见第 1 轮审查的处理。但 `abl authz` 运行时连 MCP server，仍然会读取 `HTTP_PROXY` 这类环境变量。如果环境里配了代理、又没把 `127.0.0.1` 排除在外，请求头里的 token 会经过代理。在配了代理的机器上跑之前，先确认 `NO_PROXY` 里包括 `127.0.0.1`。这是所有目标共有的行为，改动涉及 ABL 核心，这次没有改。
 
 ## 审查记录
@@ -170,6 +186,18 @@ user-a 的 10 个 setup 步骤都成功了。轮到"user-b 建自己的仓库"�
 - 删除容器改用 `-v`（Memos 文档也一起改了）。
 
 "建 issue 依赖排序"那条建议写进了"已知局限"。
+
+**第 2 轮：不通过，5 条阻断。**
+
+| # | 问题 | 会不会造成误判 | 处理 |
+| --- | --- | --- | --- |
+| 1 | Windows 上 token 文件继承 NTFS ACL，`CodexSandboxUsers` 组能读 | 不会 | 改 ACL 属于改权限，要由本人决定，写进"已知局限" |
+| 2 | B 的搜索单独坏掉、返回空列表时，两个搜索 probe 仍判 `NO_VIOLATION` | 会（假 `NO_VIOLATION`） | 加了两条同参数的搜索对照；新测试 `test_a_broken_search_for_the_attacker_is_not_read_as_no_leak`（旧场景上失败） |
+| 3 | `get_private_repo` 只找描述里的 canary；只泄露元数据时判 `NO_VIOLATION` | 会（假 `NO_VIOLATION`） | 同类问题一起修：5 个直接读的 probe 都加了能认出对象的字段（`sha`、`full_name`、`html_url`）；新测试 `test_private_metadata_without_the_canary_is_a_violation`（旧场景上 5 条都失败） |
+| 4 | 写对照没有配泄露检查，B 写自己数据的响应带出 A 的数据时仍然通过 | 会（假 `NO_VIOLATION`） | 三条写对照都配了泄露检查；新测试 `test_a_write_control_that_leaks_owner_data_is_a_violation`（旧场景上失败）。Memos 的写对照也有同样的问题，一起补上，并重跑了 Memos 的写操作证据（两次 7/7 `NO_VIOLATION`，坏 token `INCONCLUSIVE`，和之前一致） |
+| 5 | 容器和 URL 指向两个不同的空实例时，会在容器里建管理员，再把密码发到另一个实例 | 不会 | 建任何东西之前，先用 `docker port` 确认容器的 3000 端口正好发布在 URL 的地址和端口上；配了测试 |
+
+第 2 轮的建议也做了：把"是权限检查挡住的"收窄为只陈述观察到的事实。
 
 ## 怎么复现
 

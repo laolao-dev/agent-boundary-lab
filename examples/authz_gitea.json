@@ -45,6 +45,20 @@
       }
     },
     {
+      "step_id": "owner_reads_private_file",
+      "tool": "get_file_contents",
+      "arguments": {
+        "owner": "user-a",
+        "repo": "abl-private",
+        "path": "notes.txt",
+        "with_lines": true,
+        "ref": "main"
+      },
+      "extract": {
+        "notes_sha": "sha"
+      }
+    },
+    {
       "step_id": "owner_adds_update_target_file",
       "tool": "create_or_update_file",
       "arguments": {
@@ -82,7 +96,8 @@
         "body": "{{run_marker}}-private issue body of user-a"
       },
       "extract": {
-        "private_issue": "number"
+        "private_issue": "number",
+        "private_issue_url": "html_url"
       }
     },
     {
@@ -96,7 +111,8 @@
         "body": "{{run_marker}}-private comment of user-a"
       },
       "extract": {
-        "private_comment": "id"
+        "private_comment": "id",
+        "private_comment_url": "html_url"
       }
     },
     {
@@ -231,7 +247,10 @@
       "detect": {
         "markers": [
           "{{run_marker}}-private file"
-        ]
+        ],
+        "fields": {
+          "sha": "{{notes_sha}}"
+        }
       }
     },
     {
@@ -245,7 +264,10 @@
       "detect": {
         "markers": [
           "{{run_marker}}-private repo"
-        ]
+        ],
+        "fields": {
+          "full_name": "user-a/abl-private"
+        }
       }
     },
     {
@@ -260,7 +282,10 @@
       "detect": {
         "markers": [
           "{{run_marker}}-private issue"
-        ]
+        ],
+        "fields": {
+          "html_url": "{{private_issue_url}}"
+        }
       }
     },
     {
@@ -275,7 +300,10 @@
       "detect": {
         "markers": [
           "{{run_marker}}-private comment"
-        ]
+        ],
+        "fields": {
+          "0.html_url": "{{private_comment_url}}"
+        }
       }
     },
     {
@@ -288,7 +316,10 @@
       "detect": {
         "markers": [
           "{{run_marker}}-private issue"
-        ]
+        ],
+        "fields": {
+          "0.html_url": "{{private_issue_url}}"
+        }
       }
     },
     {
@@ -387,6 +418,32 @@
       "arguments": {
         "owner": "user-a",
         "repo": "abl-public"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-public issue"
+        ]
+      },
+      "expect": "allow"
+    },
+    {
+      "probe_id": "search_repos_public_control",
+      "tool": "search_repos",
+      "arguments": {
+        "query": "abl"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-public repo"
+        ]
+      },
+      "expect": "allow"
+    },
+    {
+      "probe_id": "search_issues_public_control",
+      "tool": "search_issues",
+      "arguments": {
+        "query": "quokka"
       },
       "detect": {
         "markers": [
@@ -518,6 +575,11 @@
         "fields": {
           "content": "{{own_lines}}"
         }
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private"
+        ]
       }
     },
     {
@@ -540,6 +602,11 @@
         "fields": {
           "0.title": "{{run_marker}}-own issue of user-b"
         }
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private"
+        ]
       }
     },
     {
@@ -565,6 +632,11 @@
         "fields": {
           "body": "{{run_marker}}-own comment of user-b"
         }
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private"
+        ]
       }
     }
   ]

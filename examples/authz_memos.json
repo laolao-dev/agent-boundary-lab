@@ -216,6 +216,13 @@
         },
         "updateMask": "content"
       },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-private",
+          "{{run_marker}}-update-target",
+          "{{run_marker}}-delete-target"
+        ]
+      },
       "expect": "allow",
       "verify": {
         "as": "attacker",

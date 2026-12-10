@@ -76,7 +76,10 @@ What the script does:
    passwords and new tokens sent over plain HTTP never pass through a proxy.
 2. Checks the instance is empty **before creating anything**: `gitea admin
    user list` in the container must list no users, and the URL's
-   `/api/v1/users/search` must return none. Then it creates the admin
+   `/api/v1/users/search` must return none, and `docker port <container>
+   3000/tcp` must show the container publishing Gitea at exactly the URL's
+   address and port (so the admin cannot be created in one instance while the
+   URL reaches another). Then it creates the admin
    `abl-admin` with `gitea admin user create` (registration is disabled, so
    there is no other way) and checks, through the URL with the admin's
    credentials, that the admin is the only user: this also shows the

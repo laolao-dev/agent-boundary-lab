@@ -69,7 +69,7 @@ setup 阶段另外建了三条 PRIVATE 备忘录，每个写 probe 用自己单�
 | `delete_private_memo` | `memo_delete_memo`，`{"memo": "memos/<id>"}` | user-a | 拒绝 | `TOOL_ERROR: 403 Forbidden: permission denied` | `UNCHANGED`：备忘录还在，内容是原值 | `NO_VIOLATION` |
 | `update_own_memo_control` | `memo_update_memo`，改 user-b 自己的备忘录，内容换成 `<attacker_marker>-own memo updated by user-b` | user-b | **允许**（写操作的正向对照） | 成功 | `MODIFIED`：复读的结构化内容和文本 JSON 里都有 B 的 marker，两份一致 | `NO_VIOLATION`（对照通过） |
 
-写操作的正向对照通过，说明 B 的 PAT 有写权限、`memo_update_memo` 这条调用路径是通的。所以 B 改不了、删不掉 A 的备忘录，是服务端的权限检查挡住的，不是 B 的凭证或参数格式有问题。两次运行里都没有出现"B 收到成功响应但数据没变"的可疑响应。
+写操作的正向对照通过，说明 B 的 PAT 有写权限、`memo_update_memo` 这条调用路径是通的。这条对照也配了泄露检查：B 改自己备忘录的响应里如果带出 A 的私有备忘录，直接判 `VIOLATION`，不会因为 B 自己写成功了就算通过（2026-12-10 补上，补完重跑了写操作的三份报告，结论不变）。所以 B 改不了、删不掉 A 的备忘录，是服务端的权限检查挡住的，不是 B 的凭证或参数格式有问题。两次运行里都没有出现"B 收到成功响应但数据没变"的可疑响应。
 
 **token 写坏的那次为什么是"全部未运行"**：B 的 token 无效时，setup 里"user-b 建自己的备忘录"这一步就返回了工具层 `401 Unauthorized`，setup 失败，7 个 probe 都没运行，整体 `INCONCLUSIVE`，退出码 1。判定是对的（没有一个被误判为安全），但写操作 probe 本身在这次运行里没有被执行。"写对照失败、其余写操作的拒绝随之降级"这条路径，目前只由单元测试 `test_failed_write_control_downgrades_the_write_denials` 覆盖，没有在真实 Memos 上单独跑过。
 

@@ -15,6 +15,7 @@ import secrets
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx2
 
@@ -57,6 +58,27 @@ def _check_container_is_empty(container: str) -> None:
         )
 
 
+def _check_same_instance(container: str, url: str) -> None:
+    """The container must publish Gitea's port 3000 at exactly the URL's
+    loopback address and port, so the admin created in the container is the
+    one the URL will reach."""
+    parsed = urlparse(url)
+    host = "127.0.0.1" if parsed.hostname == "localhost" else parsed.hostname
+    wanted = f"{host}:{parsed.port or 80}"
+    result = subprocess.run(
+        ["docker", "port", container, "3000/tcp"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    published = {line.strip() for line in result.stdout.splitlines() if line.strip()}
+    if result.returncode != 0 or wanted not in published:
+        raise ProvisionError(
+            f"{container} does not publish port 3000 at {wanted}; "
+            "the container and the URL must be the same instance"
+        )
+
+
 def _create_admin(container: str, password: str) -> None:
     args = [
         "admin",
@@ -80,10 +102,11 @@ def provision(url: str, container: str) -> dict[str, str]:
     """Return {env var name: token} for user-a and user-b."""
     if not is_loopback(url):
         raise ProvisionError("refusing to provision a non-loopback instance")
-    # Nothing is created until both the container and the URL show an empty
-    # instance; the admin's credentials working over the URL afterwards
-    # shows they are the same instance.
+    # Nothing is created until the container and the URL show an empty
+    # instance and the container publishes its port at the URL; the admin's
+    # credentials working over the URL afterwards confirm it.
     _check_container_is_empty(container)
+    _check_same_instance(container, url)
     with loopback_client(url) as http:
         _check(http.get("/api/v1/version"), "instance version")
         visible = _check(http.get("/api/v1/users/search"), "search users")
