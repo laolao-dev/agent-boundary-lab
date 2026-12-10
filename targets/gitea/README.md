@@ -25,8 +25,11 @@ Status: **confirmed** means checked against the source or a local run;
 | Multi-user, private vs public data | Users own repositories that are private or public; issues and comments live in them | confirmed | local run |
 
 Because credentials are per request, one gitea-mcp instance serves both
-identities and **ABL needed no change**: the scenario simply gives user-a and
-user-b different `Authorization` headers. The question "can each identity
+identities and **connecting needed no ABL change**: the scenario simply gives
+user-a and user-b different `Authorization` headers. (The review rounds later
+added three scenario features to ABL's core: `verify.effect` on write
+controls, `forbid` on read controls and `check` on setup steps; see
+`artifacts/authz/gitea/README.md`.) The question "can each identity
 use a different `server.url`" did not arise. Deployment took a few minutes,
 well under the 30-minute limit, so no alternative target was evaluated.
 
