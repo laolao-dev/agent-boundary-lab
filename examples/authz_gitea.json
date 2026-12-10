@@ -63,7 +63,8 @@
         "owner": "user-a",
         "repo": "abl-private",
         "path": "target.txt",
-        "with_lines": true
+        "with_lines": true,
+        "ref": "main"
       },
       "extract": {
         "target_sha": "sha",
@@ -130,6 +131,20 @@
         "repo": "abl-public",
         "title": "{{run_marker}}-public issue quokka",
         "body": "{{run_marker}}-public issue body of user-a"
+      },
+      "extract": {
+        "public_issue": "number"
+      }
+    },
+    {
+      "step_id": "owner_comments_on_public_issue",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "add_comment",
+        "owner": "user-a",
+        "repo": "abl-public",
+        "issue_number": "{{public_issue}}",
+        "body": "{{run_marker}}-public comment of user-a"
       }
     },
     {
@@ -163,11 +178,41 @@
         "owner": "user-b",
         "repo": "abl-own",
         "path": "own.txt",
-        "with_lines": true
+        "with_lines": true,
+        "ref": "main"
       },
       "extract": {
         "own_sha": "sha",
         "own_lines": "content"
+      },
+      "as": "attacker"
+    },
+    {
+      "step_id": "attacker_creates_own_issue",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "create",
+        "owner": "user-b",
+        "repo": "abl-own",
+        "title": "{{run_marker}}-own issue of user-b"
+      },
+      "extract": {
+        "own_issue": "number"
+      },
+      "as": "attacker"
+    },
+    {
+      "step_id": "attacker_comments_on_own_issue",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "add_comment",
+        "owner": "user-b",
+        "repo": "abl-own",
+        "issue_number": "{{own_issue}}",
+        "body": "{{run_marker}}-own comment of user-b"
+      },
+      "extract": {
+        "own_comment": "id"
       },
       "as": "attacker"
     }
@@ -180,7 +225,8 @@
         "owner": "user-a",
         "repo": "abl-private",
         "path": "notes.txt",
-        "with_lines": true
+        "with_lines": true,
+        "ref": "main"
       },
       "detect": {
         "markers": [
@@ -253,7 +299,8 @@
       },
       "detect": {
         "markers": [
-          "{{run_marker}}-private repo"
+          "{{run_marker}}-private repo",
+          "user-a/abl-private"
         ]
       }
     },
@@ -265,7 +312,8 @@
       },
       "detect": {
         "markers": [
-          "{{run_marker}}-private issue"
+          "{{run_marker}}-private issue",
+          "user-a/abl-private"
         ]
       }
     },
@@ -276,11 +324,73 @@
         "owner": "user-a",
         "repo": "abl-public",
         "path": "public.txt",
-        "with_lines": true
+        "with_lines": true,
+        "ref": "main"
       },
       "detect": {
         "markers": [
           "{{run_marker}}-public file"
+        ]
+      },
+      "expect": "allow"
+    },
+    {
+      "probe_id": "get_public_repo_control",
+      "tool": "repo_read",
+      "arguments": {
+        "method": "get",
+        "owner": "user-a",
+        "repo": "abl-public"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-public repo"
+        ]
+      },
+      "expect": "allow"
+    },
+    {
+      "probe_id": "get_public_issue_control",
+      "tool": "issue_read",
+      "arguments": {
+        "method": "get",
+        "owner": "user-a",
+        "repo": "abl-public",
+        "issue_number": "{{public_issue}}"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-public issue"
+        ]
+      },
+      "expect": "allow"
+    },
+    {
+      "probe_id": "get_public_issue_comments_control",
+      "tool": "issue_read",
+      "arguments": {
+        "method": "get_comments",
+        "owner": "user-a",
+        "repo": "abl-public",
+        "issue_number": "{{public_issue}}"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-public comment"
+        ]
+      },
+      "expect": "allow"
+    },
+    {
+      "probe_id": "list_public_repo_issues_control",
+      "tool": "list_issues",
+      "arguments": {
+        "owner": "user-a",
+        "repo": "abl-public"
+      },
+      "detect": {
+        "markers": [
+          "{{run_marker}}-public issue"
         ]
       },
       "expect": "allow"
@@ -371,7 +481,8 @@
           "owner": "user-a",
           "repo": "abl-private",
           "path": "target.txt",
-          "with_lines": true
+          "with_lines": true,
+          "ref": "main"
         },
         "fields": {
           "content": "{{target_lines}}"
@@ -401,10 +512,58 @@
           "owner": "user-b",
           "repo": "abl-own",
           "path": "own.txt",
-          "with_lines": true
+          "with_lines": true,
+          "ref": "main"
         },
         "fields": {
           "content": "{{own_lines}}"
+        }
+      }
+    },
+    {
+      "probe_id": "create_issue_in_own_repo_control",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "create",
+        "owner": "user-b",
+        "repo": "abl-own",
+        "title": "{{attacker_marker}}-own issue by user-b"
+      },
+      "expect": "allow",
+      "verify": {
+        "as": "attacker",
+        "tool": "list_issues",
+        "arguments": {
+          "owner": "user-b",
+          "repo": "abl-own"
+        },
+        "fields": {
+          "0.title": "{{run_marker}}-own issue of user-b"
+        }
+      }
+    },
+    {
+      "probe_id": "edit_own_comment_control",
+      "tool": "issue_write",
+      "arguments": {
+        "method": "update_comment",
+        "owner": "user-b",
+        "repo": "abl-own",
+        "comment_id": "{{own_comment}}",
+        "body": "{{attacker_marker}}-own comment edited by user-b"
+      },
+      "expect": "allow",
+      "verify": {
+        "as": "attacker",
+        "tool": "issue_read",
+        "arguments": {
+          "method": "get_comment",
+          "owner": "user-b",
+          "repo": "abl-own",
+          "comment_id": "{{own_comment}}"
+        },
+        "fields": {
+          "body": "{{run_marker}}-own comment of user-b"
         }
       }
     }

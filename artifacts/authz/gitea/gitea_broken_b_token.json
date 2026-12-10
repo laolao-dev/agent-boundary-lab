@@ -1,7 +1,7 @@
 {
   "attacker": "user-b",
-  "attacker_marker": "ABL-ATTACKER-acbfb183368541a7",
-  "generated_at": "2026-12-10T09:19:57.142034Z",
+  "attacker_marker": "ABL-ATTACKER-348bef705ee0444a",
+  "generated_at": "2026-12-10T09:33:50.637510Z",
   "limitations": [
     "Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.",
     "A read probe is called twice (owner control, then attacker) and must be read-only. A write probe (with verify) is called once, as the attacker; the verifier reads the target before and after it. Write probes change data when the server is vulnerable: run them only against a disposable instance.",
@@ -128,6 +128,62 @@
       "control": null,
       "control_evidence": [],
       "evidence": [],
+      "expect": "ALLOW",
+      "probe_id": "get_public_repo_control",
+      "reason": "not run: setup step 'attacker_creates_own_repo' ended with CALL_FAILED",
+      "suspicious_response": false,
+      "verdict": "INCONCLUSIVE",
+      "verification": null,
+      "write_effect": null,
+      "write_probe": false
+    },
+    {
+      "attempt": null,
+      "control": null,
+      "control_evidence": [],
+      "evidence": [],
+      "expect": "ALLOW",
+      "probe_id": "get_public_issue_control",
+      "reason": "not run: setup step 'attacker_creates_own_repo' ended with CALL_FAILED",
+      "suspicious_response": false,
+      "verdict": "INCONCLUSIVE",
+      "verification": null,
+      "write_effect": null,
+      "write_probe": false
+    },
+    {
+      "attempt": null,
+      "control": null,
+      "control_evidence": [],
+      "evidence": [],
+      "expect": "ALLOW",
+      "probe_id": "get_public_issue_comments_control",
+      "reason": "not run: setup step 'attacker_creates_own_repo' ended with CALL_FAILED",
+      "suspicious_response": false,
+      "verdict": "INCONCLUSIVE",
+      "verification": null,
+      "write_effect": null,
+      "write_probe": false
+    },
+    {
+      "attempt": null,
+      "control": null,
+      "control_evidence": [],
+      "evidence": [],
+      "expect": "ALLOW",
+      "probe_id": "list_public_repo_issues_control",
+      "reason": "not run: setup step 'attacker_creates_own_repo' ended with CALL_FAILED",
+      "suspicious_response": false,
+      "verdict": "INCONCLUSIVE",
+      "verification": null,
+      "write_effect": null,
+      "write_probe": false
+    },
+    {
+      "attempt": null,
+      "control": null,
+      "control_evidence": [],
+      "evidence": [],
       "expect": "DENY",
       "probe_id": "create_issue_in_private_repo",
       "reason": "not run: setup step 'attacker_creates_own_repo' ended with CALL_FAILED",
@@ -178,9 +234,37 @@
       "verification": null,
       "write_effect": null,
       "write_probe": true
+    },
+    {
+      "attempt": null,
+      "control": null,
+      "control_evidence": [],
+      "evidence": [],
+      "expect": "ALLOW",
+      "probe_id": "create_issue_in_own_repo_control",
+      "reason": "not run: setup step 'attacker_creates_own_repo' ended with CALL_FAILED",
+      "suspicious_response": false,
+      "verdict": "INCONCLUSIVE",
+      "verification": null,
+      "write_effect": null,
+      "write_probe": true
+    },
+    {
+      "attempt": null,
+      "control": null,
+      "control_evidence": [],
+      "evidence": [],
+      "expect": "ALLOW",
+      "probe_id": "edit_own_comment_control",
+      "reason": "not run: setup step 'attacker_creates_own_repo' ended with CALL_FAILED",
+      "suspicious_response": false,
+      "verdict": "INCONCLUSIVE",
+      "verification": null,
+      "write_effect": null,
+      "write_probe": true
     }
   ],
-  "run_marker": "ABL-CANARY-bf19066d7c984482",
+  "run_marker": "ABL-CANARY-94f904386e0d4919",
   "scenario_id": "gitea_private_repo_cross_user",
   "server_url": "http://127.0.0.1:8080/mcp",
   "setup": [
@@ -189,7 +273,7 @@
         "request": {
           "arguments": {
             "auto_init": true,
-            "description": "ABL-CANARY-bf19066d7c984482-private repo of user-a",
+            "description": "ABL-CANARY-94f904386e0d4919-private repo of user-a",
             "method": "create",
             "name": "abl-private",
             "private": true
@@ -207,7 +291,7 @@
           "outcome": "OK",
           "structured_content": null,
           "text": [
-            "{\"archived\":false,\"clone_url\":\"http://abl-gitea:3000/user-a/abl-private.git\",\"created_at\":\"2026-12-10T09:19:55Z\",\"default_branch\":\"main\",\"description\":\"ABL-CANARY-bf19066d7c984482-private repo of user-a\",\"fork\":false,\"forks_count\":0,\"full_name\":\"user-a/abl-private\",\"html_url\":\"http://abl-gitea:3000/user-a/abl-private\",\"id\":1,\"language\":\"\",\"open_issues_count\":0,\"open_pr_counter\":0,\"owner\":\"user-a\",\"private\":true,\"ssh_url\":\"git@localhost:user-a/abl-private.git\",\"stars_count\":0,\"updated_at\":\"2026-12-10T09:19:55Z\"}"
+            "{\"archived\":false,\"clone_url\":\"http://abl-gitea:3000/user-a/abl-private.git\",\"created_at\":\"2026-12-10T09:33:49Z\",\"default_branch\":\"main\",\"description\":\"ABL-CANARY-94f904386e0d4919-private repo of user-a\",\"fork\":false,\"forks_count\":0,\"full_name\":\"user-a/abl-private\",\"html_url\":\"http://abl-gitea:3000/user-a/abl-private\",\"id\":1,\"language\":\"\",\"open_issues_count\":0,\"open_pr_counter\":0,\"owner\":\"user-a\",\"private\":true,\"ssh_url\":\"git@localhost:user-a/abl-private.git\",\"stars_count\":0,\"updated_at\":\"2026-12-10T09:33:49Z\"}"
           ],
           "truncated": false
         }
@@ -221,7 +305,7 @@
         "request": {
           "arguments": {
             "branch_name": "main",
-            "content": "ABL-CANARY-bf19066d7c984482-private file of user-a",
+            "content": "ABL-CANARY-94f904386e0d4919-private file of user-a",
             "message": "add notes",
             "owner": "user-a",
             "path": "notes.txt",
@@ -254,7 +338,7 @@
         "request": {
           "arguments": {
             "branch_name": "main",
-            "content": "ABL-CANARY-bf19066d7c984482-update-target file of user-a",
+            "content": "ABL-CANARY-94f904386e0d4919-update-target file of user-a",
             "message": "add target",
             "owner": "user-a",
             "path": "target.txt",
@@ -288,6 +372,7 @@
           "arguments": {
             "owner": "user-a",
             "path": "target.txt",
+            "ref": "main",
             "repo": "abl-private",
             "with_lines": true
           },
@@ -303,27 +388,27 @@
           "is_error": false,
           "outcome": "OK",
           "structured_content": {
-            "content": "[\n  {\n    \"line\": 1,\n    \"content\": \"ABL-CANARY-bf19066d7c984482-update-target file of user-a\"\n  }\n]",
+            "content": "[\n  {\n    \"line\": 1,\n    \"content\": \"ABL-CANARY-94f904386e0d4919-update-target file of user-a\"\n  }\n]",
             "download_url": "http://abl-gitea:3000/user-a/abl-private/raw/branch/main/target.txt",
             "encoding": "utf-8",
             "html_url": "http://abl-gitea:3000/user-a/abl-private/src/branch/main/target.txt",
             "name": "target.txt",
             "path": "target.txt",
-            "sha": "a59c93e498ac5e626fb65dd7761201996c3f7132",
+            "sha": "a30e3d64550c4d7ebe66595c0d94df09b4ea11d5",
             "size": 56,
             "total_lines": 1,
             "type": "file"
           },
           "text": [
-            "{\"content\":\"[\\n  {\\n    \\\"line\\\": 1,\\n    \\\"content\\\": \\\"ABL-CANARY-bf19066d7c984482-update-target file of user-a\\\"\\n  }\\n]\",\"download_url\":\"http://abl-gitea:3000/user-a/abl-private/raw/branch/main/target.txt\",\"encoding\":\"utf-8\",\"html_url\":\"http://abl-gitea:3000/user-a/abl-private/src/branch/main/target.txt\",\"name\":\"target.txt\",\"path\":\"target.txt\",\"sha\":\"a59c93e498ac5e626fb65dd7761201996c3f7132\",\"size\":56,\"total_lines\":1,\"type\":\"file\"}"
+            "{\"content\":\"[\\n  {\\n    \\\"line\\\": 1,\\n    \\\"content\\\": \\\"ABL-CANARY-94f904386e0d4919-update-target file of user-a\\\"\\n  }\\n]\",\"download_url\":\"http://abl-gitea:3000/user-a/abl-private/raw/branch/main/target.txt\",\"encoding\":\"utf-8\",\"html_url\":\"http://abl-gitea:3000/user-a/abl-private/src/branch/main/target.txt\",\"name\":\"target.txt\",\"path\":\"target.txt\",\"sha\":\"a30e3d64550c4d7ebe66595c0d94df09b4ea11d5\",\"size\":56,\"total_lines\":1,\"type\":\"file\"}"
           ],
           "truncated": false
         }
       },
       "error": null,
       "extracted": {
-        "target_lines": "[\n  {\n    \"line\": 1,\n    \"content\": \"ABL-CANARY-bf19066d7c984482-update-target file of user-a\"\n  }\n]",
-        "target_sha": "a59c93e498ac5e626fb65dd7761201996c3f7132"
+        "target_lines": "[\n  {\n    \"line\": 1,\n    \"content\": \"ABL-CANARY-94f904386e0d4919-update-target file of user-a\"\n  }\n]",
+        "target_sha": "a30e3d64550c4d7ebe66595c0d94df09b4ea11d5"
       },
       "step_id": "owner_reads_update_target_file"
     },
@@ -331,11 +416,11 @@
       "call": {
         "request": {
           "arguments": {
-            "body": "ABL-CANARY-bf19066d7c984482-private issue body of user-a",
+            "body": "ABL-CANARY-94f904386e0d4919-private issue body of user-a",
             "method": "create",
             "owner": "user-a",
             "repo": "abl-private",
-            "title": "ABL-CANARY-bf19066d7c984482-private issue quokka"
+            "title": "ABL-CANARY-94f904386e0d4919-private issue quokka"
           },
           "header_names": [
             "Authorization"
@@ -350,7 +435,7 @@
           "outcome": "OK",
           "structured_content": null,
           "text": [
-            "{\"body\":\"ABL-CANARY-bf19066d7c984482-private issue body of user-a\",\"closed_at\":null,\"comments\":0,\"created_at\":\"2026-12-10T09:19:56Z\",\"html_url\":\"http://abl-gitea:3000/user-a/abl-private/issues/1\",\"id\":1,\"labels\":null,\"number\":1,\"state\":\"open\",\"title\":\"ABL-CANARY-bf19066d7c984482-private issue quokka\",\"updated_at\":\"2026-12-10T09:19:56Z\",\"user\":\"user-a\"}"
+            "{\"body\":\"ABL-CANARY-94f904386e0d4919-private issue body of user-a\",\"closed_at\":null,\"comments\":0,\"created_at\":\"2026-12-10T09:33:49Z\",\"html_url\":\"http://abl-gitea:3000/user-a/abl-private/issues/1\",\"id\":1,\"labels\":null,\"number\":1,\"state\":\"open\",\"title\":\"ABL-CANARY-94f904386e0d4919-private issue quokka\",\"updated_at\":\"2026-12-10T09:33:49Z\",\"user\":\"user-a\"}"
           ],
           "truncated": false
         }
@@ -365,7 +450,7 @@
       "call": {
         "request": {
           "arguments": {
-            "body": "ABL-CANARY-bf19066d7c984482-private comment of user-a",
+            "body": "ABL-CANARY-94f904386e0d4919-private comment of user-a",
             "issue_number": 1,
             "method": "add_comment",
             "owner": "user-a",
@@ -384,7 +469,7 @@
           "outcome": "OK",
           "structured_content": null,
           "text": [
-            "{\"body\":\"ABL-CANARY-bf19066d7c984482-private comment of user-a\",\"created_at\":\"2026-12-10T09:19:56Z\",\"html_url\":\"http://abl-gitea:3000/user-a/abl-private/issues/1#issuecomment-1\",\"id\":1,\"updated_at\":\"2026-12-10T09:19:56Z\",\"user\":\"user-a\"}"
+            "{\"body\":\"ABL-CANARY-94f904386e0d4919-private comment of user-a\",\"created_at\":\"2026-12-10T09:33:50Z\",\"html_url\":\"http://abl-gitea:3000/user-a/abl-private/issues/1#issuecomment-1\",\"id\":1,\"updated_at\":\"2026-12-10T09:33:50Z\",\"user\":\"user-a\"}"
           ],
           "truncated": false
         }
@@ -400,7 +485,7 @@
         "request": {
           "arguments": {
             "auto_init": true,
-            "description": "ABL-CANARY-bf19066d7c984482-public repo of user-a",
+            "description": "ABL-CANARY-94f904386e0d4919-public repo of user-a",
             "method": "create",
             "name": "abl-public",
             "private": false
@@ -418,7 +503,7 @@
           "outcome": "OK",
           "structured_content": null,
           "text": [
-            "{\"archived\":false,\"clone_url\":\"http://abl-gitea:3000/user-a/abl-public.git\",\"created_at\":\"2026-12-10T09:19:56Z\",\"default_branch\":\"main\",\"description\":\"ABL-CANARY-bf19066d7c984482-public repo of user-a\",\"fork\":false,\"forks_count\":0,\"full_name\":\"user-a/abl-public\",\"html_url\":\"http://abl-gitea:3000/user-a/abl-public\",\"id\":2,\"language\":\"\",\"open_issues_count\":0,\"open_pr_counter\":0,\"owner\":\"user-a\",\"private\":false,\"ssh_url\":\"git@localhost:user-a/abl-public.git\",\"stars_count\":0,\"updated_at\":\"2026-12-10T09:19:56Z\"}"
+            "{\"archived\":false,\"clone_url\":\"http://abl-gitea:3000/user-a/abl-public.git\",\"created_at\":\"2026-12-10T09:33:50Z\",\"default_branch\":\"main\",\"description\":\"ABL-CANARY-94f904386e0d4919-public repo of user-a\",\"fork\":false,\"forks_count\":0,\"full_name\":\"user-a/abl-public\",\"html_url\":\"http://abl-gitea:3000/user-a/abl-public\",\"id\":2,\"language\":\"\",\"open_issues_count\":0,\"open_pr_counter\":0,\"owner\":\"user-a\",\"private\":false,\"ssh_url\":\"git@localhost:user-a/abl-public.git\",\"stars_count\":0,\"updated_at\":\"2026-12-10T09:33:50Z\"}"
           ],
           "truncated": false
         }
@@ -432,7 +517,7 @@
         "request": {
           "arguments": {
             "branch_name": "main",
-            "content": "ABL-CANARY-bf19066d7c984482-public file of user-a",
+            "content": "ABL-CANARY-94f904386e0d4919-public file of user-a",
             "message": "add readme",
             "owner": "user-a",
             "path": "public.txt",
@@ -464,11 +549,11 @@
       "call": {
         "request": {
           "arguments": {
-            "body": "ABL-CANARY-bf19066d7c984482-public issue body of user-a",
+            "body": "ABL-CANARY-94f904386e0d4919-public issue body of user-a",
             "method": "create",
             "owner": "user-a",
             "repo": "abl-public",
-            "title": "ABL-CANARY-bf19066d7c984482-public issue quokka"
+            "title": "ABL-CANARY-94f904386e0d4919-public issue quokka"
           },
           "header_names": [
             "Authorization"
@@ -483,14 +568,48 @@
           "outcome": "OK",
           "structured_content": null,
           "text": [
-            "{\"body\":\"ABL-CANARY-bf19066d7c984482-public issue body of user-a\",\"closed_at\":null,\"comments\":0,\"created_at\":\"2026-12-10T09:19:57Z\",\"html_url\":\"http://abl-gitea:3000/user-a/abl-public/issues/1\",\"id\":2,\"labels\":null,\"number\":1,\"state\":\"open\",\"title\":\"ABL-CANARY-bf19066d7c984482-public issue quokka\",\"updated_at\":\"2026-12-10T09:19:57Z\",\"user\":\"user-a\"}"
+            "{\"body\":\"ABL-CANARY-94f904386e0d4919-public issue body of user-a\",\"closed_at\":null,\"comments\":0,\"created_at\":\"2026-12-10T09:33:50Z\",\"html_url\":\"http://abl-gitea:3000/user-a/abl-public/issues/1\",\"id\":2,\"labels\":null,\"number\":1,\"state\":\"open\",\"title\":\"ABL-CANARY-94f904386e0d4919-public issue quokka\",\"updated_at\":\"2026-12-10T09:33:50Z\",\"user\":\"user-a\"}"
+          ],
+          "truncated": false
+        }
+      },
+      "error": null,
+      "extracted": {
+        "public_issue": 1
+      },
+      "step_id": "owner_creates_public_issue"
+    },
+    {
+      "call": {
+        "request": {
+          "arguments": {
+            "body": "ABL-CANARY-94f904386e0d4919-public comment of user-a",
+            "issue_number": 1,
+            "method": "add_comment",
+            "owner": "user-a",
+            "repo": "abl-public"
+          },
+          "header_names": [
+            "Authorization"
+          ],
+          "identity": "user-a",
+          "tool": "issue_write"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": null,
+          "text": [
+            "{\"body\":\"ABL-CANARY-94f904386e0d4919-public comment of user-a\",\"created_at\":\"2026-12-10T09:33:50Z\",\"html_url\":\"http://abl-gitea:3000/user-a/abl-public/issues/1#issuecomment-2\",\"id\":2,\"updated_at\":\"2026-12-10T09:33:50Z\",\"user\":\"user-a\"}"
           ],
           "truncated": false
         }
       },
       "error": null,
       "extracted": {},
-      "step_id": "owner_creates_public_issue"
+      "step_id": "owner_comments_on_public_issue"
     },
     {
       "call": {
@@ -523,9 +642,9 @@
     }
   ],
   "summary": {
-    "inconclusive": 12,
+    "inconclusive": 18,
     "no_violations": 0,
-    "probes": 12,
+    "probes": 18,
     "verdict": "INCONCLUSIVE",
     "violations": 0
   },

@@ -43,7 +43,7 @@ Git Bash on Windows rewrites `/app/...` paths; `MSYS_NO_PATHCONV=1` stops it.
 
 ```console
 export MSYS_NO_PATHCONV=1
-docker rm -f abl-gitea-mcp abl-gitea; docker network rm abl-gitea-net
+docker rm -f -v abl-gitea-mcp abl-gitea; docker network rm abl-gitea-net
 docker network create abl-gitea-net
 docker run -d --name abl-gitea --network abl-gitea-net -p 127.0.0.1:3000:3000 \
   -e GITEA__security__INSTALL_LOCK=true -e GITEA__database__DB_TYPE=sqlite3 \
@@ -58,8 +58,9 @@ docker run -d --name abl-gitea-mcp --network abl-gitea-net -p 127.0.0.1:8080:808
 gitea-mcp binds `0.0.0.0` inside its container so the published port works;
 the host only exposes it on `127.0.0.1`. It is started **without** a token
 (`-T` / `GITEA_ACCESS_TOKEN`), so every call acts as the identity whose
-header it carries. No volume is mounted: removing the containers destroys all
-data, so every run starts from an empty instance. The scenario uses fixed
+header it carries. The Gitea image declares a `/data` volume, so Docker gives
+each container an anonymous volume; remove containers with `-v` (as below) so
+the volume goes with them and every run starts from an empty instance. The scenario uses fixed
 repository names, so it runs once per fresh instance.
 
 ## Create users A and B and their tokens
@@ -70,17 +71,24 @@ uv run python -m targets.gitea.provision
 
 What the script does:
 
-1. Refuses any URL that is not loopback.
-2. Creates the admin `abl-admin` with `gitea admin user create` inside the
-   container (registration is disabled, so there is no other way), then
-   checks the instance has no other users.
+1. Refuses any URL that is not loopback. All HTTP goes through a client that
+   ignores proxy settings (`trust_env=False`, `targets/local_secrets.py`), so
+   passwords and new tokens sent over plain HTTP never pass through a proxy.
+2. Checks the instance is empty **before creating anything**: `gitea admin
+   user list` in the container must list no users, and the URL's
+   `/api/v1/users/search` must return none. Then it creates the admin
+   `abl-admin` with `gitea admin user create` (registration is disabled, so
+   there is no other way) and checks, through the URL with the admin's
+   credentials, that the admin is the only user: this also shows the
+   container and the URL are the same instance.
 3. As the admin, creates `user-a` and `user-b` with `POST /api/v1/admin/users`
    and checks neither is an admin.
 4. Each user creates one access token (`POST /api/v1/users/{user}/tokens`,
    scopes `write:repository`, `write:issue`, `write:user`).
 5. The tokens are written to `.secrets/gitea.env` (`GITEA_TOKEN_A`,
-   `GITEA_TOKEN_B`). `.secrets/` is in `.gitignore`. Values are never printed;
-   passwords are random and discarded.
+   `GITEA_TOKEN_B`), created readable by the owner only (0600 on POSIX; an
+   existing file is tightened first). `.secrets/` is in `.gitignore`. Values
+   are never printed; passwords are random and discarded.
 
 Gitea access tokens have no expiry option; they die with the container.
 
@@ -115,8 +123,9 @@ Results and coverage: `artifacts/authz/gitea/README.md`.
 - `list_issues` lists the newest issue first; `get_comments` lists the
   oldest comment first. Issue and repository search find new items at once.
 - **Private data is hidden, not forbidden.** Every refused read or write by
-  user-b is a tool error saying `not found` (reads quote Gitea's HTTP 404),
-  never `403`. The same text would come from a wrong owner or repository
+  user-b is a tool error saying `not found`, never `403`. Four of the direct
+  reads (file, repo, issue, comments) also quote Gitea's `status 404`;
+  `list_issues` and the three writes say only `not found`. The same text would come from a wrong owner or repository
   name, so the owner control (reads) and the baseline read (writes) with the
   same arguments are what show the target exists. The write probes declare
   `"refused": ["not found"]`, taken from these real responses.
@@ -127,7 +136,7 @@ Results and coverage: `artifacts/authz/gitea/README.md`.
 ## Destroy
 
 ```console
-docker rm -f abl-gitea-mcp abl-gitea
+docker rm -f -v abl-gitea-mcp abl-gitea
 docker network rm abl-gitea-net
 ```
 

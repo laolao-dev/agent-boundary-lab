@@ -15,9 +15,10 @@ import secrets
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import urlparse
 
 import httpx2
+
+from targets.local_secrets import is_loopback, loopback_client, write_env_file
 
 DEFAULT_URL = "http://127.0.0.1:3000"
 DEFAULT_CONTAINER = "abl-gitea"
@@ -27,7 +28,6 @@ ADMIN = "abl-admin"
 # Enough for the scenario: create repos, files, issues and comments as
 # oneself, and read one's own profile. No admin or organization scopes.
 TOKEN_SCOPES = ["write:repository", "write:issue", "write:user"]
-LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
 
 class ProvisionError(RuntimeError):
@@ -40,14 +40,25 @@ def _check(response: httpx2.Response, action: str) -> dict:
     return response.json() if response.content else {}
 
 
+def _gitea_cli(container: str, *args: str) -> subprocess.CompletedProcess[str]:
+    command = ["docker", "exec", "-u", "git", container, "gitea", *args]
+    return subprocess.run(command, capture_output=True, text=True, check=False)
+
+
+def _check_container_is_empty(container: str) -> None:
+    """`gitea admin user list` prints a header line and one line per user."""
+    result = _gitea_cli(container, "admin", "user", "list")
+    if result.returncode != 0:
+        raise ProvisionError(f"list users in {container}: exit {result.returncode}")
+    rows = [line for line in result.stdout.splitlines()[1:] if line.strip()]
+    if rows:
+        raise ProvisionError(
+            f"{container} already has users; start a fresh container first"
+        )
+
+
 def _create_admin(container: str, password: str) -> None:
-    command = [
-        "docker",
-        "exec",
-        "-u",
-        "git",
-        container,
-        "gitea",
+    args = [
         "admin",
         "user",
         "create",
@@ -60,17 +71,26 @@ def _create_admin(container: str, password: str) -> None:
         f"{ADMIN}@example.invalid",
         "--must-change-password=false",
     ]
-    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    result = _gitea_cli(container, *args)
     if result.returncode != 0:
         raise ProvisionError(f"create admin in {container}: exit {result.returncode}")
 
 
 def provision(url: str, container: str) -> dict[str, str]:
     """Return {env var name: token} for user-a and user-b."""
-    if urlparse(url).hostname not in LOOPBACK:
+    if not is_loopback(url):
         raise ProvisionError("refusing to provision a non-loopback instance")
-    with httpx2.Client(base_url=url, timeout=15) as http:
+    # Nothing is created until both the container and the URL show an empty
+    # instance; the admin's credentials working over the URL afterwards
+    # shows they are the same instance.
+    _check_container_is_empty(container)
+    with loopback_client(url) as http:
         _check(http.get("/api/v1/version"), "instance version")
+        visible = _check(http.get("/api/v1/users/search"), "search users")
+        if visible.get("data"):
+            raise ProvisionError(
+                f"{url} already has users; start a fresh container first"
+            )
         admin_password = secrets.token_urlsafe(24)
         _create_admin(container, admin_password)
         admin = (ADMIN, admin_password)
@@ -105,12 +125,6 @@ def provision(url: str, container: str) -> dict[str, str]:
             )
             tokens[env_name] = created["sha1"]
         return tokens
-
-
-def write_env_file(path: Path, tokens: dict[str, str]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lines = [f"{name}={value}" for name, value in sorted(tokens.items())]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
 def main(argv: list[str] | None = None) -> int:

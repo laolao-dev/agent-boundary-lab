@@ -13,9 +13,10 @@ import argparse
 import secrets
 import sys
 from pathlib import Path
-from urllib.parse import urlparse
 
 import httpx2
+
+from targets.local_secrets import is_loopback, loopback_client, write_env_file
 
 DEFAULT_URL = "http://127.0.0.1:5230"
 DEFAULT_ENV_FILE = Path(".secrets/memos.env")
@@ -53,9 +54,9 @@ def _create_user(
 
 def provision(url: str) -> dict[str, str]:
     """Return {env var name: PAT} for user-a and user-b."""
-    if urlparse(url).hostname not in {"127.0.0.1", "localhost", "::1"}:
+    if not is_loopback(url):
         raise ProvisionError("refusing to provision a non-loopback instance")
-    with httpx2.Client(base_url=url, timeout=15) as http:
+    with loopback_client(url) as http:
         profile = _check(http.get("/api/instance/profile"), "instance profile")
         if not profile.get("needsSetup"):
             raise ProvisionError(
@@ -82,12 +83,6 @@ def provision(url: str) -> dict[str, str]:
             )
             tokens[env_name] = created["token"]
         return tokens
-
-
-def write_env_file(path: Path, tokens: dict[str, str]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lines = [f"{name}={value}" for name, value in sorted(tokens.items())]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
 def main(argv: list[str] | None = None) -> int:

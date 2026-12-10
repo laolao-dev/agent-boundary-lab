@@ -1133,7 +1133,9 @@ def test_no_documented_command_overwrites_kept_target_evidence() -> None:
     # artifacts/authz/<target>/ (memos, gitea, ...) holds committed evidence;
     # a documented run command must write elsewhere (e.g. the gitignored
     # default output). Any subdirectory counts, so a new target is covered.
-    kept = re.compile(r"--output\s+artifacts[/\\]authz[/\\][^/\\\s]+[/\\]")
+    kept = re.compile(
+        r"--output(?:=|\s+)[\"']?(?:\./)?artifacts[/\\]authz[/\\][^/\\\s\"']+[/\\]"
+    )
     offenders = []
     for path in Path(".").rglob("*.md"):
         if any(part.startswith(".") for part in path.parts):

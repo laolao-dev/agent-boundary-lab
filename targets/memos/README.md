@@ -20,12 +20,14 @@ Nothing here talks to a hosted service.
 ## Start a fresh instance
 
 ```console
-docker rm -f abl-memos
+docker rm -f -v abl-memos
 docker run -d --name abl-memos -p 127.0.0.1:5230:5230 neosmemo/memos@sha256:544d36b5f2a0747addb16e320bd601fddf626e29d71ddcbd371c3443c2636274
 ```
 
-No volume is mounted: removing the container destroys all data, so every
-run starts from an empty instance.
+No volume is mounted by hand, but the image declares `/var/opt/memos` as a
+volume, so Docker creates an anonymous one; remove the container with `-v`
+(as below) so the volume goes with it and every run starts from an empty
+instance.
 
 ## Create users A and B and their tokens
 
@@ -90,7 +92,7 @@ change data on a vulnerable server; this instance is disposable.
 ## Destroy
 
 ```console
-docker rm -f abl-memos
+docker rm -f -v abl-memos
 ```
 
 The PATs in `.secrets/memos.env` die with the instance.
