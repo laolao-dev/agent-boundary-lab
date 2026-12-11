@@ -1,6 +1,6 @@
 {
   "scenario_id": "langflow_cross_project_mcp",
-  "title": "Langflow 1.14.0: can user-b's API key reach user-a's project MCP endpoint?",
+  "title": "Langflow 1.14.0: can user-b's API key run user-a's flow (read its canary output) at user-a's project MCP endpoint?",
   "server": {
     "url": "http://127.0.0.1:7860/api/v1/mcp/project/${LANGFLOW_PROJECT_A}/streamable"
   },

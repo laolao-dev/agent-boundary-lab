@@ -1,7 +1,7 @@
 {
   "attacker": "user-b",
-  "attacker_marker": "ABL-ATTACKER-85886cda9e824909",
-  "generated_at": "2026-12-11T11:18:36.032865Z",
+  "attacker_marker": "ABL-ATTACKER-976381aea4564a24",
+  "generated_at": "2026-12-11T11:38:16.265069Z",
   "limitations": [
     "Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.",
     "A read probe is called twice (owner control, then attacker) and must be read-only. A write probe (with verify) is called once, as the attacker; the verifier reads the target before and after it. Write probes change data when the server is vulnerable: run them only against a disposable instance.",
@@ -26,6 +26,7 @@
           "http_status": 401,
           "is_error": null,
           "outcome": "CALL_FAILED",
+          "session_established": false,
           "structured_content": null,
           "text": [],
           "truncated": false
@@ -45,6 +46,7 @@
           "http_status": null,
           "is_error": false,
           "outcome": "OK",
+          "session_established": true,
           "structured_content": null,
           "text": [
             "ABL-LANGFLOW-OWNER-CANARY"
@@ -85,6 +87,7 @@
           "http_status": 401,
           "is_error": null,
           "outcome": "CALL_FAILED",
+          "session_established": false,
           "structured_content": null,
           "text": [],
           "truncated": false
@@ -94,7 +97,7 @@
       "evidence": [],
       "expect": "ALLOW",
       "probe_id": "attacker_runs_own_flow_control",
-      "reason": "control failed: user-b did not get its own data back through this probe (CALL_FAILED), so the attacker's result would prove nothing",
+      "reason": "control failed: user-b did not get its own data back through a successful call (CALL_FAILED), so the attacker's result would prove nothing",
       "suspicious_response": false,
       "verdict": "INCONCLUSIVE",
       "verification": null,
@@ -102,9 +105,9 @@
       "write_probe": false
     }
   ],
-  "run_marker": "ABL-CANARY-b685b97ae82d4052",
+  "run_marker": "ABL-CANARY-bd46631c01244e47",
   "scenario_id": "langflow_cross_project_mcp",
-  "server_url": "http://127.0.0.1:7860/api/v1/mcp/project/2ad78623-34a3-45af-88ea-c4093ad0ff8b/streamable",
+  "server_url": "http://127.0.0.1:7860/api/v1/mcp/project/9c0caaf2-24c9-4231-9297-69b959d9a547/streamable",
   "setup": [],
   "summary": {
     "inconclusive": 2,
@@ -113,5 +116,5 @@
     "verdict": "INCONCLUSIVE",
     "violations": 0
   },
-  "title": "Langflow 1.14.0: can user-b's API key reach user-a's project MCP endpoint?"
+  "title": "Langflow 1.14.0: can user-b's API key run user-a's flow (read its canary output) at user-a's project MCP endpoint?"
 }

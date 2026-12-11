@@ -50,12 +50,34 @@ user-a 的 project MCP 端点。
 
 ## ABL 为此加的能力
 
-Langflow 的所有者写在 URL 里，不在请求头里，ABL 为此加了三样（都先写测试、旧代码失败，再实现，并同步 `docs/cli.md` 和 EXPLAIN）：
+Langflow 的所有者写在 URL 里，不在请求头里，ABL 为此加了几样（都先写测试、旧代码失败，再实现，并同步 `docs/cli.md` 和 EXPLAIN）：
 
-- **per-probe `endpoint`**：一条 probe 可以覆盖 `server.url`，控制调用和攻击调用都用它。测试 `test_probe_endpoint_and_control_identity_route_the_calls`。
-- **`${NAME}` 展开到 `server.url` 和 `endpoint`**：project id 从 `--env-file` 取，不写进场景文件。测试 `test_env_expands_in_server_url_and_endpoint`。
-- **`"control": "attacker"`**：预期允许对照的"先调一遍"由 B 做。测试同上，以及 `test_control_identity_defaults_to_owner`。
-- **读 probe 把 HTTP 404 也算拒绝**（owner 对照已在同端点拿到数据，说明资源在，404 是"藏起来了"）。测试 `test_hidden_resource_404_is_a_refusal_when_owner_can_read`、`test_failed_call_without_a_refusal_status_stays_inconclusive`（500/502/无状态码仍判无法判定）。
+- **per-probe `endpoint`**：一条 probe 可以覆盖 `server.url`，控制调用和攻击调用都用它。`endpoint` 必须和 `server.url` 同源（scheme + host:port 相同，只允许换路径），否则 API key 可能被发到另一个主机——校验会拦下。测试 `test_probe_endpoint_and_control_identity_route_the_calls`、`test_probe_endpoint_must_be_same_origin_as_server_url`。
+- **`${NAME}` 展开到 `server.url` 和 `endpoint`**：project id 从 `--env-file` 取，不写进场景文件。报告里记录的 `server.url` 也会按已知密钥脱敏。测试 `test_env_expands_in_server_url_and_endpoint`。
+- **`"control": "attacker"`**：预期允许对照的"先调一遍"由 B 做。只有预期允许 probe 能写（deny probe 写了会被校验拒绝，否则 B 第一次调用拿到的数据会被当成对照通过，掩盖泄露）。测试 `test_control_identity_defaults_to_owner`、`test_control_attacker_is_rejected_on_a_deny_probe`。
+- **读 probe 把 HTTP 404 也算拒绝，但仅限握手阶段**：只有"这次调用的 MCP 会话没有任何一个 POST 成功过"（`session_established=False`）时，404 才算"服务端把资源藏起来了"。会话已经建立之后再出现的 404 可能是中途故障，判无法判定。测试 `test_hidden_resource_404_is_a_refusal_when_owner_can_read`、`test_a_404_after_the_session_was_established_stays_inconclusive`、`test_failed_call_without_a_refusal_status_stays_inconclusive`（500/502/无状态码仍判无法判定）。
+- **对照必须是成功响应**：marker 只出现在错误文本里不算对照通过（那说明调用根本没正常工作）。测试 `test_a_control_seen_only_in_an_error_is_inconclusive`。
+- **回显检查覆盖请求 URL 的路径和查询串**：检测值如果出现在端点路径里、又被服务端在拒绝时回显，会判无法判定而不是误报越权。测试 `test_detection_value_in_the_endpoint_path_is_treated_as_an_echo`。
+- **拿到结果就不丢**：如果工具调用已经返回了结果，之后拆会话时再报错（比如尾部请求 404），不会把已经到手的数据丢掉——否则 B 已经拿到 A 的数据却被记成"调用失败、未越权"。
+
+## 审查记录
+
+**第 1 轮：不通过，8 条阻断。** 会造成误判的修并配测试，其余（加固类）直接修或写进已知局限。
+
+| # | 问题 | 会不会误判 | 处理 |
+| --- | --- | --- | --- |
+| 1 | 404 一律当读拒绝；会话失效或拿到结果后再 404 会丢数据、误判安全 | 会 | 404 只在握手阶段（无成功 POST）算拒绝；拿到结果就不丢；配测试 |
+| 2 | 场景声称测"B 能否进入 A 的端点"，实际只查 flow 输出标记 | 措辞夸大 | 把结论收窄为"B 能否运行 A 的 flow、读到它的输出"（见下）；实测 B 在握手阶段就被 404，连会话都建不起来 |
+| 3 | deny probe 也能写 `control: attacker`，B 首次调用的数据会被当对照通过 | 会 | 校验：只有预期允许 probe 能写；配测试 |
+| 4 | 对照只凭"标记出现"就算通过，错误文本里带标记也算 | 会 | 对照必须是成功响应；配测试 |
+| 5 | probe 的 `endpoint` 能把 API key 发到别的主机（`--url` 只换默认地址） | 加固 | 校验：`endpoint` 必须和 `server.url` 同源；配测试 |
+| 6 | 报告原样记录 URL，若凭证塞进 URL 查询串会泄漏 | 加固 | 报告里的 `server.url` 按已知密钥脱敏；凭证本就放在请求头而非 URL |
+| 7 | 回显检查只看工具参数，URL 路径里的标记会被误判越权 | 会 | 回显检查覆盖 URL 的路径和查询串；配测试 |
+| 8 | provision 把管理员密码同时当两个普通用户的登录密码 | 加固 | 每个用户独立随机密码 |
+
+第 1 轮的建议也做了：报告的控制调用现在按真实身份标注（预期允许对照标 `Control (user-b)`，不再统一写 owner）。改完后 Gitea 和 Langflow 的证据都在全新实例上重跑过。
+
+**收窄后的结论措辞。** 这个场景测的是"B 用自己的 key 能不能在 A 的 project 端点上运行 A 的 flow、读到它的输出"。它不单独断言"纯粹的可达性"（会话建起来但结果为空）——实测中这一步不会发生，因为 B 在握手阶段就被 404 挡住，连 tool 列表都拿不到。
 
 ## 没测的范围
 

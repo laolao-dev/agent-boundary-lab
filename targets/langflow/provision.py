@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 from pathlib import Path
@@ -117,10 +118,13 @@ def provision(url: str, container: str, admin_password: str) -> dict[str, str]:
 
         values: dict[str, str] = {}
         for username, flow_name, action, canary, key_var, proj_var in USERS:
+            # A distinct random password per user, never the admin's: a leaked
+            # user password must not also open the admin or the other user.
+            password = secrets.token_urlsafe(24)
             created = _check(
                 http.post(
                     "/api/v1/users/",
-                    json={"username": username, "password": admin_password},
+                    json={"username": username, "password": password},
                     headers=admin,
                 ),
                 f"create {username}",
@@ -135,7 +139,7 @@ def provision(url: str, container: str, admin_password: str) -> dict[str, str]:
                 ),
                 f"activate {username}",
             )
-            user = _login(http, username, admin_password)
+            user = _login(http, username, password)
             key = _check(
                 http.post("/api/v1/api_key/", json={"name": "abl"}, headers=user),
                 f"api key for {username}",

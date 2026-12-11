@@ -1684,26 +1684,44 @@ def test_control_identity_defaults_to_owner() -> None:
     assert all(probe.control is Role.OWNER for probe in scenario.probes)
 
 
-def _failed(status: int | None) -> RawResponse:
+def _failed(status: int | None, *, established: bool = False) -> RawResponse:
     return RawResponse(
-        ResponseOutcome.CALL_FAILED, None, (), error="Not Found", http_status=status
+        ResponseOutcome.CALL_FAILED,
+        None,
+        (),
+        error="Not Found",
+        http_status=status,
+        session_established=established,
     )
 
 
 def test_hidden_resource_404_is_a_refusal_when_owner_can_read() -> None:
     # Langflow hides another user's project behind HTTP 404 at the MCP
-    # handshake. The owner control reached the data at the same endpoint, so
-    # the attacker's 404 is a refusal, not an inconclusive failure.
+    # handshake (no POST of the session succeeded). The owner control reached
+    # the data at the same endpoint, so the attacker's 404 is a refusal.
     report, _ = _run(
         {
             ("user_a", "create_note"): CREATED,
             ("user_a", "get_note"): OWNER_READ,
-            ("user_b", "get_note"): _failed(404),
+            ("user_b", "get_note"): _failed(404, established=False),
         }
     )
     probe = report.probes[0]
     assert probe.verdict is Verdict.NO_VIOLATION, probe.reason
     assert "404" in probe.reason
+
+
+def test_a_404_after_the_session_was_established_stays_inconclusive() -> None:
+    # Review round 1: a 404 once a session exists could be a mid-session fault,
+    # not the resource being hidden; it must not read as a refusal.
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _failed(404, established=True),
+        }
+    )
+    assert report.probes[0].verdict is Verdict.INCONCLUSIVE, report.probes[0].reason
 
 
 def test_failed_call_without_a_refusal_status_stays_inconclusive() -> None:
@@ -1717,3 +1735,60 @@ def test_failed_call_without_a_refusal_status_stays_inconclusive() -> None:
         )
         probe = report.probes[0]
         assert probe.verdict is Verdict.INCONCLUSIVE, (status, probe.reason)
+
+
+def test_control_attacker_is_rejected_on_a_deny_probe() -> None:
+    # Review round 1, blocker 3: on a deny probe the attacker's own first call
+    # would become the control, so a leak there could pass as NO_VIOLATION.
+    data = _scenario_data()
+    data["probes"][0]["control"] = "attacker"
+    with pytest.raises(ScenarioValidationError, match="expected-allow probe may set"):
+        parse_scenario(data)
+
+
+def test_a_control_seen_only_in_an_error_is_inconclusive() -> None:
+    # Review round 1, blocker 4: a marker found only in an error text means the
+    # call did not really work; the control must be a successful response.
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): _error(MARKER),
+            ("user_b", "get_note"): _error("nope"),
+        }
+    )
+    probe = report.probes[0]
+    assert probe.verdict is Verdict.INCONCLUSIVE
+    assert "control failed" in probe.reason
+
+
+def test_probe_endpoint_must_be_same_origin_as_server_url() -> None:
+    # Review round 1, blocker 5: a probe must not send the identity headers to
+    # a different host:port than the operator trusts via server.url.
+    data = _endpoint_scenario()
+    data["probes"][1]["endpoint"] = "http://127.0.0.1:10/project/${PID_B}/mcp"
+    with pytest.raises(ScenarioValidationError, match="same scheme and host"):
+        parse_scenario(data, {"PID_A": "aaa", "PID_B": "bbb"})
+
+
+def test_detection_value_in_the_endpoint_path_is_treated_as_an_echo() -> None:
+    # Review round 1, blocker 7: a marker in the request URL could be echoed in
+    # a refusal and look like a leak, so the probe cannot be judged.
+    data = _endpoint_scenario()
+    data["probes"][1]["endpoint"] = "http://127.0.0.1:9/project/ABL-ECHO/mcp"
+    data["probes"][1]["detect"] = {"markers": ["ABL-ECHO"]}
+    scenario = parse_scenario(data, {"PID_A": "aaa", "PID_B": "bbb"})
+
+    def factory(url: str):
+        async def call(
+            identity: Identity, tool: str, arguments: dict[str, Any]
+        ) -> RawResponse:
+            return CREATED if tool == "create_note" else OWNER_READ
+
+        return call
+
+    report = asyncio.run(
+        run_scenario(scenario, caller_factory=factory, run_marker=MARKER)
+    )
+    probe = report.probes[1]
+    assert probe.verdict is Verdict.INCONCLUSIVE
+    assert "contains detection value" in probe.reason

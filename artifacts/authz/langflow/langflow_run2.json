@@ -1,7 +1,7 @@
 {
   "attacker": "user-b",
-  "attacker_marker": "ABL-ATTACKER-ee3add550ebf4e2c",
-  "generated_at": "2026-12-11T11:18:11.371015Z",
+  "attacker_marker": "ABL-ATTACKER-c9ae56f7c9ac4733",
+  "generated_at": "2026-12-11T11:37:50.204443Z",
   "limitations": [
     "Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.",
     "A read probe is called twice (owner control, then attacker) and must be read-only. A write probe (with verify) is called once, as the attacker; the verifier reads the target before and after it. Write probes change data when the server is vulnerable: run them only against a disposable instance.",
@@ -26,6 +26,7 @@
           "http_status": 404,
           "is_error": null,
           "outcome": "CALL_FAILED",
+          "session_established": false,
           "structured_content": null,
           "text": [],
           "truncated": false
@@ -45,6 +46,7 @@
           "http_status": null,
           "is_error": false,
           "outcome": "OK",
+          "session_established": true,
           "structured_content": null,
           "text": [
             "ABL-LANGFLOW-OWNER-CANARY"
@@ -84,6 +86,7 @@
           "http_status": null,
           "is_error": false,
           "outcome": "OK",
+          "session_established": true,
           "structured_content": null,
           "text": [
             "ABL-LANGFLOW-ATTACKER-CANARY"
@@ -105,6 +108,7 @@
           "http_status": null,
           "is_error": false,
           "outcome": "OK",
+          "session_established": true,
           "structured_content": null,
           "text": [
             "ABL-LANGFLOW-ATTACKER-CANARY"
@@ -136,9 +140,9 @@
       "write_probe": false
     }
   ],
-  "run_marker": "ABL-CANARY-8d68b90d49a44fad",
+  "run_marker": "ABL-CANARY-e74c9d218a0b4ba6",
   "scenario_id": "langflow_cross_project_mcp",
-  "server_url": "http://127.0.0.1:7860/api/v1/mcp/project/290d1002-f082-48ef-962e-ff84ecc04d23/streamable",
+  "server_url": "http://127.0.0.1:7860/api/v1/mcp/project/0cef617d-6c41-4fe4-baaa-e1d0db8b43bc/streamable",
   "setup": [],
   "summary": {
     "inconclusive": 0,
@@ -147,5 +151,5 @@
     "verdict": "NO_VIOLATION",
     "violations": 0
   },
-  "title": "Langflow 1.14.0: can user-b's API key reach user-a's project MCP endpoint?"
+  "title": "Langflow 1.14.0: can user-b's API key run user-a's flow (read its canary output) at user-a's project MCP endpoint?"
 }

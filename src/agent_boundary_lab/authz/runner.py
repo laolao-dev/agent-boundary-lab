@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx2
 from mcp.client import Client
@@ -100,10 +101,13 @@ class PostStatusLog:
 
     def __init__(self) -> None:
         self.last: int | None = None
+        self.established = False
 
     async def record(self, response: httpx2.Response) -> None:
         if response.request.method == "POST":
             self.last = response.status_code
+            if 200 <= response.status_code < 300:
+                self.established = True
 
     @property
     def failure_status(self) -> int | None:
@@ -120,6 +124,7 @@ def mcp_caller(url: str) -> Caller:
         identity: Identity, tool: str, arguments: dict[str, Any]
     ) -> RawResponse:
         statuses = PostStatusLog()
+        result = None
         try:
             async with httpx2.AsyncClient(
                 headers=identity.headers,
@@ -130,13 +135,18 @@ def mcp_caller(url: str) -> Caller:
                 async with Client(transport) as client:
                     result = await client.call_tool(tool, arguments)
         except Exception as error:  # transport, HTTP or protocol failure
-            return RawResponse(
-                outcome=ResponseOutcome.CALL_FAILED,
-                is_error=None,
-                text=(),
-                error=_describe(error)[:MAX_TEXT_CHARS],
-                http_status=statuses.failure_status,
-            )
+            # A tool result already in hand is kept: a failure while tearing
+            # the session down (e.g. a 404 on a trailing request) must not
+            # discard data the attacker already received.
+            if result is None:
+                return RawResponse(
+                    outcome=ResponseOutcome.CALL_FAILED,
+                    is_error=None,
+                    text=(),
+                    error=_describe(error)[:MAX_TEXT_CHARS],
+                    http_status=statuses.failure_status,
+                    session_established=statuses.established,
+                )
         text, truncated = _bounded_text(
             [str(getattr(item, "text", "")) for item in result.content]
         )
@@ -313,9 +323,9 @@ def _request(
 # refusal of this identity. Any other call failure proves nothing.
 _REFUSAL_STATUSES = {401, 403}
 # A read probe's control already reached the data at the same endpoint, so a
-# 404 to the attacker there is the server hiding the resource (as Langflow
-# hides another user's project), not a missing endpoint: a refusal too.
-_READ_REFUSAL_STATUSES = {401, 403, 404}
+# 404 that refused the attacker's handshake there is the server hiding the
+# resource (as Langflow hides another user's project), not a missing endpoint,
+# and counts as a refusal too (see the deny branch).
 
 
 def _inconclusive(
@@ -376,9 +386,12 @@ def _argument_values(value: Any) -> list[str]:
 
 
 def _echoed(
-    arguments: dict[str, Any], markers: tuple[str, ...], fields: dict[str, str]
+    arguments: dict[str, Any],
+    markers: tuple[str, ...],
+    fields: dict[str, str],
+    extra: tuple[str, ...] = (),
 ) -> list[str]:
-    sent = _argument_values(arguments)
+    sent = _argument_values(arguments) + list(extra)
     echoed = [marker for marker in markers if any(marker in text for text in sent)]
     echoed += [
         f"{path}={value}"
@@ -728,16 +741,17 @@ async def _judge_probe(
     secrets: tuple[str, ...],
 ) -> ProbeResult:
     arguments = render(probe.arguments, variables)
+    url = probe.endpoint or scenario.server_url
     markers = tuple(render(marker, variables) for marker in probe.detect.markers)
     fields = {
         path: str(render(value, variables))
         for path, value in probe.detect.fields.items()
     }
 
-    # A server may quote its arguments back (in a result or a refusal). A
-    # detection value that is already in the request cannot tell an echo from
-    # a leak, whether it is a marker or a field value. Values are compared
-    # unescaped, so quotes or newlines in them cannot hide the echo.
+    # A server may quote its arguments, or the request URL, back (in a result
+    # or a refusal). A detection value already in the request cannot tell an
+    # echo from a leak, whether it is a marker or a field value. Values are
+    # compared unescaped, so quotes or newlines in them cannot hide the echo.
     forbid_markers: tuple[str, ...] = ()
     forbid_fields: dict[str, str] = {}
     if probe.forbid is not None:
@@ -748,7 +762,14 @@ async def _judge_probe(
             path: str(render(value, variables))
             for path, value in probe.forbid.fields.items()
         }
-    echoed = _echoed(arguments, markers + forbid_markers, fields | forbid_fields)
+    # Only the path and query can carry a detection value (the host:port is
+    # the operator's, not attacker data), so coincidental digits in the host
+    # do not spuriously flag the probe.
+    url_parts = urlsplit(url)
+    url_echo = url_parts.path + (f"?{url_parts.query}" if url_parts.query else "")
+    echoed = _echoed(
+        arguments, markers + forbid_markers, fields | forbid_fields, (url_echo,)
+    )
     if echoed:
         return _inconclusive(
             probe,
@@ -786,11 +807,15 @@ async def _judge_probe(
         _request(control_identity, probe.tool, arguments, secrets), control_response
     )
     control_evidence = _detect(control_response, markers, fields)
-    if not control_evidence:
+    # The control must succeed and carry the data: a marker found only in an
+    # error text means the call did not really work, so the attacker's refusal
+    # would prove nothing. (Owner data in the attacker's error is still a
+    # VIOLATION; that is judged on the attacker call below.)
+    if not control_evidence or control_response.outcome is not ResponseOutcome.OK:
         return _inconclusive(
             probe,
             f"control failed: {control_identity.name} did not get "
-            "its own data back through this probe "
+            "its own data back through a successful call "
             f"({control_response.outcome.value}), so the attacker's result "
             "would prove nothing",
             control=control,
@@ -876,22 +901,26 @@ async def _judge_probe(
             attempt,
         )
     elif attempt_response.outcome is ResponseOutcome.CALL_FAILED:
-        if attempt_response.http_status not in _READ_REFUSAL_STATUSES:
-            # A timeout, a dropped connection or a 5xx is not a refusal.
+        status = attempt_response.http_status
+        # 401/403 is a refusal at any point; 404 only when it refused the
+        # handshake (no POST of the session succeeded), so a mid-session 404
+        # is not mistaken for the server hiding the resource.
+        refused = status in _REFUSAL_STATUSES or (
+            status == 404 and not attempt_response.session_established
+        )
+        if not refused:
+            # A timeout, a dropped connection, a 5xx, or a 404 after the
+            # session was established is not an authorization refusal.
             return _inconclusive(
                 probe,
                 f"{attacker}'s call failed without an authorization refusal "
-                f"(HTTP status {attempt_response.http_status}): "
-                f"{attempt_response.error}",
+                f"(HTTP status {status}): {attempt_response.error}",
                 control,
                 control_evidence,
                 attempt,
             )
         verdict = Verdict.NO_VIOLATION
-        reason = (
-            f"{attacker} was refused with HTTP {attempt_response.http_status}: "
-            f"{attempt_response.error}"
-        )
+        reason = f"{attacker} was refused with HTTP {status}: {attempt_response.error}"
     else:
         verdict = Verdict.NO_VIOLATION
         if attempt_response.outcome is ResponseOutcome.TOOL_ERROR:
@@ -1076,7 +1105,7 @@ async def run_scenario(
         scenario_id=scenario.scenario_id,
         title=scenario.title,
         generated_at=timestamp,
-        server_url=scenario.server_url,
+        server_url=redact(scenario.server_url, secrets),
         owner=scenario.owner.name,
         attacker=scenario.attacker.name,
         run_marker=marker,

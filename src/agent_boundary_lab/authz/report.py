@@ -112,8 +112,9 @@ def report_markdown(report: AuthzReport) -> str:
             lines += _call("Baseline read before the write (verifier)", probe.control)
             lines += ["Baseline evidence (original values present):", ""]
         else:
-            lines += _call("Control (owner)", probe.control)
-            lines += ["Control evidence (owner must see its own data):", ""]
+            who = probe.control.request.identity if probe.control else "owner"
+            lines += _call(f"Control ({who})", probe.control)
+            lines += [f"Control evidence ({who} must see its own data):", ""]
         lines += _evidence(probe.control_evidence)
         lines.append("")
         lines += _call("Probe (attacker)", probe.attempt)

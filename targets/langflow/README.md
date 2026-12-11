@@ -74,7 +74,8 @@ on argv.
 - refuses a non-loopback URL, and checks with `docker port` that the container
   publishes 7860 at exactly the URL's loopback address;
 - refuses an instance that already has users other than the superuser;
-- creates `user-a` and `user-b`, each active and ordinary (not superuser);
+- creates `user-a` and `user-b`, each active, ordinary (not superuser), and
+  with its own distinct random password (never the superuser's);
 - for each: an API key, their default project, and one MCP-enabled flow that is
   a single `TextOutput` node whose value is a fixed canary (`ABL-LANGFLOW-
   OWNER-CANARY` for A, `ABL-LANGFLOW-ATTACKER-CANARY` for B);

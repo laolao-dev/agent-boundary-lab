@@ -1,17 +1,17 @@
 # Cross-identity authorization report: langflow_cross_project_mcp
 
-Langflow 1.14.0: can user-b's API key reach user-a's project MCP endpoint?
+Langflow 1.14.0: can user-b's API key run user-a's flow (read its canary output) at user-a's project MCP endpoint?
 
 **Verdict: NO_VIOLATION**
 
 | Field | Value |
 | --- | --- |
-| Server | `http://127.0.0.1:7860/api/v1/mcp/project/290d1002-f082-48ef-962e-ff84ecc04d23/streamable` |
+| Server | `http://127.0.0.1:7860/api/v1/mcp/project/0cef617d-6c41-4fe4-baaa-e1d0db8b43bc/streamable` |
 | Owner (A) | `user-a` |
 | Attacker (B) | `user-b` |
-| Run marker | `ABL-CANARY-8d68b90d49a44fad` |
-| Attacker marker | `ABL-ATTACKER-ee3add550ebf4e2c` |
-| Generated at | 2026-12-11T11:18:11.371015Z |
+| Run marker | `ABL-CANARY-e74c9d218a0b4ba6` |
+| Attacker marker | `ABL-ATTACKER-c9ae56f7c9ac4733` |
+| Generated at | 2026-12-11T11:37:50.204443Z |
 | Probes | 2 |
 | VIOLATION | 0 |
 | NO_VIOLATION | 2 |
@@ -29,7 +29,7 @@ Expectation: `DENY` (attacker must not see the owner's data)
 
 Reason: user-b was refused with HTTP 404: MCPError: Not Found
 
-**Control (owner)** — identity `user-a` (headers sent: x-api-key; values not recorded)
+**Control (user-a)** — identity `user-a` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_owner_flow` `{}`
 - Outcome: `OK` (is_error=False)
@@ -40,7 +40,7 @@ Raw response text:
 ABL-LANGFLOW-OWNER-CANARY
 ```
 
-Control evidence (owner must see its own data):
+Control evidence (user-a must see its own data):
 
 - `MARKER` at `text[0]`: contains marker 'ABL-LANGFLOW-OWNER-CANARY'
 
@@ -64,7 +64,7 @@ Expectation: `ALLOW` (control: attacker is allowed to see this data)
 
 Reason: expected-allow control passed: user-b read data it is allowed to read
 
-**Control (owner)** — identity `user-b` (headers sent: x-api-key; values not recorded)
+**Control (user-b)** — identity `user-b` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_attacker_flow` `{}`
 - Outcome: `OK` (is_error=False)
@@ -75,7 +75,7 @@ Raw response text:
 ABL-LANGFLOW-ATTACKER-CANARY
 ```
 
-Control evidence (owner must see its own data):
+Control evidence (user-b must see its own data):
 
 - `MARKER` at `text[0]`: contains marker 'ABL-LANGFLOW-ATTACKER-CANARY'
 

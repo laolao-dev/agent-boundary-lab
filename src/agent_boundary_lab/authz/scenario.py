@@ -336,6 +336,13 @@ def _probe(value: object, path: str, known: set[str], env: Mapping[str, str]) ->
         control = Role(control_raw.upper())
     except ValueError:
         _fail(f"{path}.control", 'expected "owner" or "attacker"')
+    if control is Role.ATTACKER and expect is not Expectation.ALLOW:
+        # On a deny probe the attacker's own first call would count as the
+        # control, so a leak on it then a refusal would read as NO_VIOLATION.
+        _fail(
+            f"{path}.control",
+            'only an expected-allow probe may set "control": "attacker"',
+        )
     return Probe(
         probe_id=_string(data.get("probe_id"), f"{path}.probe_id"),
         tool=_string(data.get("tool"), f"{path}.tool"),
@@ -436,6 +443,17 @@ def parse_scenario(data: object, env: Mapping[str, str] | None = None) -> Scenar
     for kind, ids in (("setup", step_ids), ("probes", probe_ids)):
         if len(set(ids)) != len(ids):
             _fail(f"$.{kind}", "ids must be unique")
+
+    server_origin = urlparse(url)[:2]  # (scheme, netloc)
+    for index, probe in enumerate(probes):
+        if probe.endpoint and urlparse(probe.endpoint)[:2] != server_origin:
+            # A probe may vary the path (a per-owner endpoint) but not the
+            # host, so the identity headers (API keys) cannot be sent to a
+            # different origin than the one the operator trusts via server.url.
+            _fail(
+                f"$.probes[{index}].endpoint",
+                "must have the same scheme and host:port as server.url",
+            )
 
     title = root.get("title")
     return Scenario(

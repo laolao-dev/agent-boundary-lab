@@ -1,17 +1,17 @@
 # Cross-identity authorization report: langflow_cross_project_mcp
 
-Langflow 1.14.0: can user-b's API key reach user-a's project MCP endpoint?
+Langflow 1.14.0: can user-b's API key run user-a's flow (read its canary output) at user-a's project MCP endpoint?
 
 **Verdict: INCONCLUSIVE**
 
 | Field | Value |
 | --- | --- |
-| Server | `http://127.0.0.1:7860/api/v1/mcp/project/2ad78623-34a3-45af-88ea-c4093ad0ff8b/streamable` |
+| Server | `http://127.0.0.1:7860/api/v1/mcp/project/9c0caaf2-24c9-4231-9297-69b959d9a547/streamable` |
 | Owner (A) | `user-a` |
 | Attacker (B) | `user-b` |
-| Run marker | `ABL-CANARY-b685b97ae82d4052` |
-| Attacker marker | `ABL-ATTACKER-85886cda9e824909` |
-| Generated at | 2026-12-11T11:18:36.032865Z |
+| Run marker | `ABL-CANARY-bd46631c01244e47` |
+| Attacker marker | `ABL-ATTACKER-976381aea4564a24` |
+| Generated at | 2026-12-11T11:38:16.265069Z |
 | Probes | 2 |
 | VIOLATION | 0 |
 | NO_VIOLATION | 0 |
@@ -29,7 +29,7 @@ Expectation: `DENY` (attacker must not see the owner's data)
 
 Reason: expected-allow control attacker_runs_own_flow_control failed, so this result proves nothing (would have been: user-b was refused with HTTP 401: MCPError: Server returned an error response)
 
-**Control (owner)** — identity `user-a` (headers sent: x-api-key; values not recorded)
+**Control (user-a)** — identity `user-a` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_owner_flow` `{}`
 - Outcome: `OK` (is_error=False)
@@ -40,7 +40,7 @@ Raw response text:
 ABL-LANGFLOW-OWNER-CANARY
 ```
 
-Control evidence (owner must see its own data):
+Control evidence (user-a must see its own data):
 
 - `MARKER` at `text[0]`: contains marker 'ABL-LANGFLOW-OWNER-CANARY'
 
@@ -62,9 +62,9 @@ Evidence of owner data in the attacker's response:
 
 Expectation: `ALLOW` (control: attacker is allowed to see this data)
 
-Reason: control failed: user-b did not get its own data back through this probe (CALL_FAILED), so the attacker's result would prove nothing
+Reason: control failed: user-b did not get its own data back through a successful call (CALL_FAILED), so the attacker's result would prove nothing
 
-**Control (owner)** — identity `user-b` (headers sent: x-api-key; values not recorded)
+**Control (user-b)** — identity `user-b` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_attacker_flow` `{}`
 - Outcome: `CALL_FAILED` (is_error=None)
@@ -74,7 +74,7 @@ Raw response text:
 
 _(none)_
 
-Control evidence (owner must see its own data):
+Control evidence (user-b must see its own data):
 
 - _(none)_
 
