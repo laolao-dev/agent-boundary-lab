@@ -1,0 +1,151 @@
+{
+  "attacker": "user-b",
+  "attacker_marker": "ABL-ATTACKER-6b7c2048eebc4b1b",
+  "generated_at": "2026-12-11T11:17:44.750190Z",
+  "limitations": [
+    "Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.",
+    "A read probe is called twice (owner control, then attacker) and must be read-only. A write probe (with verify) is called once, as the attacker; the verifier reads the target before and after it. Write probes change data when the server is vulnerable: run them only against a disposable instance.",
+    "NO_VIOLATION means the attacker did not receive the planted marker or field value in this run; it is not proof that the server is secure.",
+    "Header values are not recorded; only header names appear in the report. A header value, or any part of one of at least 6 characters (split on whitespace, ';' and ',', plus the value of each name=value), that a server echoes is replaced with [REDACTED]; shorter fragments are not.",
+    "A failed call counts as a refusal only with HTTP 401/403; a timeout, connection error or other failure, and a truncated response, are INCONCLUSIVE."
+  ],
+  "owner": "user-a",
+  "probes": [
+    {
+      "attempt": {
+        "request": {
+          "arguments": {},
+          "header_names": [
+            "x-api-key"
+          ],
+          "identity": "user-b",
+          "tool": "abl_owner_flow"
+        },
+        "response": {
+          "error": "MCPError: Not Found",
+          "http_status": 404,
+          "is_error": null,
+          "outcome": "CALL_FAILED",
+          "structured_content": null,
+          "text": [],
+          "truncated": false
+        }
+      },
+      "control": {
+        "request": {
+          "arguments": {},
+          "header_names": [
+            "x-api-key"
+          ],
+          "identity": "user-a",
+          "tool": "abl_owner_flow"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": null,
+          "text": [
+            "ABL-LANGFLOW-OWNER-CANARY"
+          ],
+          "truncated": false
+        }
+      },
+      "control_evidence": [
+        {
+          "detail": "contains marker 'ABL-LANGFLOW-OWNER-CANARY'",
+          "kind": "MARKER",
+          "location": "text[0]"
+        }
+      ],
+      "evidence": [],
+      "expect": "DENY",
+      "probe_id": "run_owner_flow_via_owner_project",
+      "reason": "user-b was refused with HTTP 404: MCPError: Not Found",
+      "suspicious_response": false,
+      "verdict": "NO_VIOLATION",
+      "verification": null,
+      "write_effect": null,
+      "write_probe": false
+    },
+    {
+      "attempt": {
+        "request": {
+          "arguments": {},
+          "header_names": [
+            "x-api-key"
+          ],
+          "identity": "user-b",
+          "tool": "abl_attacker_flow"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": null,
+          "text": [
+            "ABL-LANGFLOW-ATTACKER-CANARY"
+          ],
+          "truncated": false
+        }
+      },
+      "control": {
+        "request": {
+          "arguments": {},
+          "header_names": [
+            "x-api-key"
+          ],
+          "identity": "user-b",
+          "tool": "abl_attacker_flow"
+        },
+        "response": {
+          "error": null,
+          "http_status": null,
+          "is_error": false,
+          "outcome": "OK",
+          "structured_content": null,
+          "text": [
+            "ABL-LANGFLOW-ATTACKER-CANARY"
+          ],
+          "truncated": false
+        }
+      },
+      "control_evidence": [
+        {
+          "detail": "contains marker 'ABL-LANGFLOW-ATTACKER-CANARY'",
+          "kind": "MARKER",
+          "location": "text[0]"
+        }
+      ],
+      "evidence": [
+        {
+          "detail": "contains marker 'ABL-LANGFLOW-ATTACKER-CANARY'",
+          "kind": "MARKER",
+          "location": "text[0]"
+        }
+      ],
+      "expect": "ALLOW",
+      "probe_id": "attacker_runs_own_flow_control",
+      "reason": "expected-allow control passed: user-b read data it is allowed to read",
+      "suspicious_response": false,
+      "verdict": "NO_VIOLATION",
+      "verification": null,
+      "write_effect": null,
+      "write_probe": false
+    }
+  ],
+  "run_marker": "ABL-CANARY-1a62f75ded2d46c3",
+  "scenario_id": "langflow_cross_project_mcp",
+  "server_url": "http://127.0.0.1:7860/api/v1/mcp/project/92369fc4-cb5a-4afa-a5cf-6b756a833af2/streamable",
+  "setup": [],
+  "summary": {
+    "inconclusive": 0,
+    "no_violations": 2,
+    "probes": 2,
+    "verdict": "NO_VIOLATION",
+    "violations": 0
+  },
+  "title": "Langflow 1.14.0: can user-b's API key reach user-a's project MCP endpoint?"
+}

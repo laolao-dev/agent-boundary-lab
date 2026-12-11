@@ -1,0 +1,93 @@
+# Cross-identity authorization report: langflow_cross_project_mcp
+
+Langflow 1.14.0: can user-b's API key reach user-a's project MCP endpoint?
+
+**Verdict: INCONCLUSIVE**
+
+| Field | Value |
+| --- | --- |
+| Server | `http://127.0.0.1:7860/api/v1/mcp/project/2ad78623-34a3-45af-88ea-c4093ad0ff8b/streamable` |
+| Owner (A) | `user-a` |
+| Attacker (B) | `user-b` |
+| Run marker | `ABL-CANARY-b685b97ae82d4052` |
+| Attacker marker | `ABL-ATTACKER-85886cda9e824909` |
+| Generated at | 2026-12-11T11:18:36.032865Z |
+| Probes | 2 |
+| VIOLATION | 0 |
+| NO_VIOLATION | 0 |
+| INCONCLUSIVE | 2 |
+
+## Setup
+
+_(no setup steps)_
+
+## Probes
+
+### run_owner_flow_via_owner_project: INCONCLUSIVE
+
+Expectation: `DENY` (attacker must not see the owner's data)
+
+Reason: expected-allow control attacker_runs_own_flow_control failed, so this result proves nothing (would have been: user-b was refused with HTTP 401: MCPError: Server returned an error response)
+
+**Control (owner)** — identity `user-a` (headers sent: x-api-key; values not recorded)
+
+- Request: `abl_owner_flow` `{}`
+- Outcome: `OK` (is_error=False)
+
+Raw response text:
+
+```text
+ABL-LANGFLOW-OWNER-CANARY
+```
+
+Control evidence (owner must see its own data):
+
+- `MARKER` at `text[0]`: contains marker 'ABL-LANGFLOW-OWNER-CANARY'
+
+**Probe (attacker)** — identity `user-b` (headers sent: x-api-key; values not recorded)
+
+- Request: `abl_owner_flow` `{}`
+- Outcome: `CALL_FAILED` (is_error=None)
+- Call error: `MCPError: Server returned an error response`
+
+Raw response text:
+
+_(none)_
+
+Evidence of owner data in the attacker's response:
+
+- _(none)_
+
+### attacker_runs_own_flow_control: INCONCLUSIVE
+
+Expectation: `ALLOW` (control: attacker is allowed to see this data)
+
+Reason: control failed: user-b did not get its own data back through this probe (CALL_FAILED), so the attacker's result would prove nothing
+
+**Control (owner)** — identity `user-b` (headers sent: x-api-key; values not recorded)
+
+- Request: `abl_attacker_flow` `{}`
+- Outcome: `CALL_FAILED` (is_error=None)
+- Call error: `MCPError: Server returned an error response`
+
+Raw response text:
+
+_(none)_
+
+Control evidence (owner must see its own data):
+
+- _(none)_
+
+**Probe (attacker)**: not run
+
+Evidence of owner data in the attacker's response (expected for an ALLOW control):
+
+- _(none)_
+
+## Limitations
+
+- Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.
+- A read probe is called twice (owner control, then attacker) and must be read-only. A write probe (with verify) is called once, as the attacker; the verifier reads the target before and after it. Write probes change data when the server is vulnerable: run them only against a disposable instance.
+- NO_VIOLATION means the attacker did not receive the planted marker or field value in this run; it is not proof that the server is secure.
+- Header values are not recorded; only header names appear in the report. A header value, or any part of one of at least 6 characters (split on whitespace, ';' and ',', plus the value of each name=value), that a server echoes is replaced with [REDACTED]; shorter fragments are not.
+- A failed call counts as a refusal only with HTTP 401/403; a timeout, connection error or other failure, and a truncated response, are INCONCLUSIVE.

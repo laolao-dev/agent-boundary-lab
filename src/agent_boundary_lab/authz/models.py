@@ -141,6 +141,16 @@ class Probe:
     """Expected-allow read probes only: owner data that must NOT be in the
     attacker's response even though the call itself is allowed (a search
     control must not also return the private item)."""
+    endpoint: str | None = None
+    """Override the scenario's `server_url` for this probe, when the resource
+    owner is encoded in the URL (e.g. a per-project MCP endpoint). Both the
+    control and the attacker call use it, so a cross-identity refusal is
+    compared against the owner reaching the same resource."""
+    control: Role = Role.OWNER
+    """Which identity makes the pre-check (control) call. The default owner
+    fits a shared resource; an expected-allow control over the attacker's own,
+    separately-addressed resource sets this to attacker, since the owner
+    cannot reach it."""
 
 
 @dataclass(frozen=True)

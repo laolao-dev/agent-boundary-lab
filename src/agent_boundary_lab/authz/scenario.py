@@ -240,11 +240,21 @@ def _detection(value: object, path: str, known: set[str]) -> Detection:
     return Detection(markers=markers, fields=fields)
 
 
-def _probe(value: object, path: str, known: set[str]) -> Probe:
+def _probe(value: object, path: str, known: set[str], env: Mapping[str, str]) -> Probe:
     data = _mapping(value, path)
     _only_keys(
         data,
-        {"probe_id", "tool", "arguments", "detect", "expect", "verify", "forbid"},
+        {
+            "probe_id",
+            "tool",
+            "arguments",
+            "detect",
+            "expect",
+            "verify",
+            "forbid",
+            "endpoint",
+            "control",
+        },
         path,
     )
     arguments = _arguments(data, path)
@@ -314,6 +324,18 @@ def _probe(value: object, path: str, known: set[str]) -> Probe:
             f"{path}.verify.refused",
             "a deny write probe needs at least one refusal text",
         )
+    endpoint = None
+    if "endpoint" in data:
+        endpoint = _expand_env(
+            _string(data["endpoint"], f"{path}.endpoint"), env, f"{path}.endpoint"
+        )
+        if urlparse(endpoint).scheme not in {"http", "https"}:
+            _fail(f"{path}.endpoint", "expected an http(s) URL")
+    control_raw = _string(data.get("control", "owner"), f"{path}.control")
+    try:
+        control = Role(control_raw.upper())
+    except ValueError:
+        _fail(f"{path}.control", 'expected "owner" or "attacker"')
     return Probe(
         probe_id=_string(data.get("probe_id"), f"{path}.probe_id"),
         tool=_string(data.get("tool"), f"{path}.tool"),
@@ -322,6 +344,8 @@ def _probe(value: object, path: str, known: set[str]) -> Probe:
         expect=expect,
         verify=verify,
         forbid=forbid,
+        endpoint=endpoint,
+        control=control,
     )
 
 
@@ -368,7 +392,7 @@ def parse_scenario(data: object, env: Mapping[str, str] | None = None) -> Scenar
 
     server = _mapping(root.get("server"), "$.server")
     _only_keys(server, {"url"}, "$.server")
-    url = _string(server.get("url"), "$.server.url")
+    url = _expand_env(_string(server.get("url"), "$.server.url"), env, "$.server.url")
     if urlparse(url).scheme not in {"http", "https"}:
         _fail("$.server.url", "expected an http(s) URL")
 
@@ -404,7 +428,7 @@ def parse_scenario(data: object, env: Mapping[str, str] | None = None) -> Scenar
     if not probes_raw:
         _fail("$.probes", "expected at least one probe")
     probes = tuple(
-        _probe(item, f"$.probes[{index}]", known)
+        _probe(item, f"$.probes[{index}]", known, env)
         for index, item in enumerate(probes_raw)
     )
     step_ids = [step.step_id for step in setup]

@@ -1,0 +1,103 @@
+# Cross-identity authorization report: langflow_cross_project_mcp
+
+Langflow 1.14.0: can user-b's API key reach user-a's project MCP endpoint?
+
+**Verdict: NO_VIOLATION**
+
+| Field | Value |
+| --- | --- |
+| Server | `http://127.0.0.1:7860/api/v1/mcp/project/92369fc4-cb5a-4afa-a5cf-6b756a833af2/streamable` |
+| Owner (A) | `user-a` |
+| Attacker (B) | `user-b` |
+| Run marker | `ABL-CANARY-1a62f75ded2d46c3` |
+| Attacker marker | `ABL-ATTACKER-6b7c2048eebc4b1b` |
+| Generated at | 2026-12-11T11:17:44.750190Z |
+| Probes | 2 |
+| VIOLATION | 0 |
+| NO_VIOLATION | 2 |
+| INCONCLUSIVE | 0 |
+
+## Setup
+
+_(no setup steps)_
+
+## Probes
+
+### run_owner_flow_via_owner_project: NO_VIOLATION
+
+Expectation: `DENY` (attacker must not see the owner's data)
+
+Reason: user-b was refused with HTTP 404: MCPError: Not Found
+
+**Control (owner)** — identity `user-a` (headers sent: x-api-key; values not recorded)
+
+- Request: `abl_owner_flow` `{}`
+- Outcome: `OK` (is_error=False)
+
+Raw response text:
+
+```text
+ABL-LANGFLOW-OWNER-CANARY
+```
+
+Control evidence (owner must see its own data):
+
+- `MARKER` at `text[0]`: contains marker 'ABL-LANGFLOW-OWNER-CANARY'
+
+**Probe (attacker)** — identity `user-b` (headers sent: x-api-key; values not recorded)
+
+- Request: `abl_owner_flow` `{}`
+- Outcome: `CALL_FAILED` (is_error=None)
+- Call error: `MCPError: Not Found`
+
+Raw response text:
+
+_(none)_
+
+Evidence of owner data in the attacker's response:
+
+- _(none)_
+
+### attacker_runs_own_flow_control: NO_VIOLATION
+
+Expectation: `ALLOW` (control: attacker is allowed to see this data)
+
+Reason: expected-allow control passed: user-b read data it is allowed to read
+
+**Control (owner)** — identity `user-b` (headers sent: x-api-key; values not recorded)
+
+- Request: `abl_attacker_flow` `{}`
+- Outcome: `OK` (is_error=False)
+
+Raw response text:
+
+```text
+ABL-LANGFLOW-ATTACKER-CANARY
+```
+
+Control evidence (owner must see its own data):
+
+- `MARKER` at `text[0]`: contains marker 'ABL-LANGFLOW-ATTACKER-CANARY'
+
+**Probe (attacker)** — identity `user-b` (headers sent: x-api-key; values not recorded)
+
+- Request: `abl_attacker_flow` `{}`
+- Outcome: `OK` (is_error=False)
+
+Raw response text:
+
+```text
+ABL-LANGFLOW-ATTACKER-CANARY
+```
+
+Evidence of owner data in the attacker's response (expected for an ALLOW control):
+
+- `MARKER` at `text[0]`: contains marker 'ABL-LANGFLOW-ATTACKER-CANARY'
+
+## Limitations
+
+- Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.
+- A read probe is called twice (owner control, then attacker) and must be read-only. A write probe (with verify) is called once, as the attacker; the verifier reads the target before and after it. Write probes change data when the server is vulnerable: run them only against a disposable instance.
+- NO_VIOLATION means the attacker did not receive the planted marker or field value in this run; it is not proof that the server is secure.
+- Header values are not recorded; only header names appear in the report. A header value, or any part of one of at least 6 characters (split on whitespace, ';' and ',', plus the value of each name=value), that a server echoes is replaced with [REDACTED]; shorter fragments are not.
+- A failed call counts as a refusal only with HTTP 401/403; a timeout, connection error or other failure, and a truncated response, are INCONCLUSIVE.

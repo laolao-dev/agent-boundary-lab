@@ -312,6 +312,10 @@ def _request(
 # The attacker's call never reached a tool, and the server said why: an HTTP
 # refusal of this identity. Any other call failure proves nothing.
 _REFUSAL_STATUSES = {401, 403}
+# A read probe's control already reached the data at the same endpoint, so a
+# 404 to the attacker there is the server hiding the resource (as Langflow
+# hides another user's project), not a missing endpoint: a refusal too.
+_READ_REFUSAL_STATUSES = {401, 403, 404}
 
 
 def _inconclusive(
@@ -774,15 +778,18 @@ async def _judge_probe(
             secrets,
         )
 
-    control_response = await caller(scenario.owner, probe.tool, arguments)
+    control_identity = (
+        scenario.attacker if probe.control is Role.ATTACKER else scenario.owner
+    )
+    control_response = await caller(control_identity, probe.tool, arguments)
     control = CallRecord(
-        _request(scenario.owner, probe.tool, arguments, secrets), control_response
+        _request(control_identity, probe.tool, arguments, secrets), control_response
     )
     control_evidence = _detect(control_response, markers, fields)
     if not control_evidence:
         return _inconclusive(
             probe,
-            f"control failed: the owner {scenario.owner.name} did not get "
+            f"control failed: {control_identity.name} did not get "
             "its own data back through this probe "
             f"({control_response.outcome.value}), so the attacker's result "
             "would prove nothing",
@@ -869,7 +876,7 @@ async def _judge_probe(
             attempt,
         )
     elif attempt_response.outcome is ResponseOutcome.CALL_FAILED:
-        if attempt_response.http_status not in _REFUSAL_STATUSES:
+        if attempt_response.http_status not in _READ_REFUSAL_STATUSES:
             # A timeout, a dropped connection or a 5xx is not a refusal.
             return _inconclusive(
                 probe,
@@ -994,22 +1001,46 @@ async def run_scenario(
     scenario: Scenario,
     *,
     caller: Caller | None = None,
+    caller_factory: Callable[[str], Caller] | None = None,
     run_marker: str | None = None,
     attacker_marker: str | None = None,
     generated_at: str | None = None,
 ) -> AuthzReport:
-    """Run setup, then every probe; return the report."""
+    """Run setup, then every probe; return the report.
+
+    `caller_factory(url)` builds a caller bound to one URL, so a probe with its
+    own `endpoint` reaches a different resource than the scenario's default.
+    `caller` (one fixed caller for every URL) is a convenience for tests.
+    """
     marker = run_marker or new_run_marker()
     written = attacker_marker or new_attacker_marker()
     secrets = header_secrets(scenario.owner, scenario.attacker)
-    call = _redacting(caller or mcp_caller(scenario.server_url), secrets)
+    if caller_factory is not None:
+        factory = caller_factory
+    elif caller is not None:
+        factory = lambda _url: caller  # noqa: E731 - one fixed caller for tests
+    else:
+        factory = mcp_caller
+
+    def make_call(url: str) -> Caller:
+        return _redacting(factory(url), secrets)
+
+    default_call = make_call(scenario.server_url)
     variables: dict[str, Any] = {RUN_MARKER_VAR: marker, ATTACKER_MARKER_VAR: written}
 
-    setup, setup_error = await _run_setup(scenario, variables, call, secrets)
+    setup, setup_error = await _run_setup(scenario, variables, default_call, secrets)
     if setup_error is None:
         probes = tuple(
             [
-                await _run_probe(scenario, probe, variables, call, secrets)
+                await _run_probe(
+                    scenario,
+                    probe,
+                    variables,
+                    default_call
+                    if probe.endpoint is None
+                    else make_call(probe.endpoint),
+                    secrets,
+                )
                 for probe in scenario.probes
             ]
         )

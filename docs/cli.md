@@ -48,10 +48,17 @@ compared in JSON spelling, and a mismatch or missing path stops the run as a
 setup failure, `INCONCLUSIVE`), and `probes` made as the attacker (B). `{{run_marker}}` is a fresh
 per-run value the owner plants; B receiving it (or a declared field value) is a
 `VIOLATION`. Each probe is first called as the owner as a control; if the owner
-cannot see its own data the probe is `INCONCLUSIVE`, never `NO_VIOLATION`.
+cannot see its own data the probe is `INCONCLUSIVE`, never `NO_VIOLATION`. A
+probe may set `"control": "attacker"` to make that pre-check call as the
+attacker instead of the owner (default `"owner"`): an expected-allow control
+over the attacker's own, separately-addressed resource needs this, since the
+owner cannot reach it.
 The attacker counts as refused only on a tool error or when the last HTTP POST
-of its call got 401/403; a timeout, connection error, other HTTP failure or
-truncated response is `INCONCLUSIVE`. Owner data inside any error text,
+of its call got 401/403 (a read probe also accepts 404: the control reached the
+data at the same endpoint, so a 404 to the attacker is the server hiding the
+resource, as Langflow hides another user's project, not a missing endpoint); a
+timeout, connection error, other HTTP failure or truncated response is
+`INCONCLUSIVE`. Owner data inside any error text,
 including a refused call's, is still a `VIOLATION`. A probe whose request already contains a detection value (a
 marker or field value the server could echo) is `INCONCLUSIVE` without being
 sent. A scenario whose two identities send the same credentials is rejected.
@@ -122,14 +129,22 @@ succeeding does not excuse owner data in its response. With `detect` set, a
 control whose response was truncated is `INCONCLUSIVE`, not passed. Write probes change data on a vulnerable
 server: run them only against a disposable instance.
 
-Header values may reference `${NAME}`, so credentials stay out of the
-scenario file. Names resolve **only** from the `KEY=VALUE` lines of
-`--env-file` (blank lines and `#` comments ignored), never from the process
-environment: a scenario someone else wrote, pointed at their own server, cannot
-pull `${GITHUB_TOKEN}` or any other ambient secret into a header. An unset or
-empty name is a validation error (exit `2`, before any call); values are never
-printed. Only run a scenario whose `server.url` you trust with the env file's
-credentials.
+Header values, `server.url` and a probe's `endpoint` may reference `${NAME}`,
+so credentials and per-deployment ids (for example a Langflow project id in the
+MCP URL) stay out of the scenario file. Names resolve **only** from the
+`KEY=VALUE` lines of `--env-file` (blank lines and `#` comments ignored), never
+from the process environment: a scenario someone else wrote, pointed at their
+own server, cannot pull `${GITHUB_TOKEN}` or any other ambient secret into a
+header. An unset or empty name is a validation error (exit `2`, before any
+call); values are never printed. Only run a scenario whose `server.url` you
+trust with the env file's credentials.
+
+A probe may set `endpoint` to its own MCP URL, overriding `server.url` for both
+its control and attacker calls. Use it when the resource owner is encoded in the
+URL rather than in a header — for example a per-project endpoint
+`.../mcp/project/${PROJECT_A}/streamable` for the deny probe and
+`.../project/${PROJECT_B}/streamable` for the attacker's own-resource control
+(which also sets `"control": "attacker"`).
 
 The JSON report (default `artifacts/authz_report.json`) and a Markdown copy
 with the same stem record each request (header names only, never values), the

@@ -33,6 +33,7 @@ from agent_boundary_lab.authz.models import (
     Identity,
     RawResponse,
     ResponseOutcome,
+    Role,
     WriteEffect,
 )
 from agent_boundary_lab.authz.report import report_json, report_markdown
@@ -1345,7 +1346,12 @@ def test_every_example_authz_scenario_validates(path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "module", ["targets.memos.provision", "targets.gitea.provision"]
+    "module",
+    [
+        "targets.memos.provision",
+        "targets.gitea.provision",
+        "targets.langflow.provision",
+    ],
 )
 def test_target_provisioning_refuses_non_loopback_urls(module: str) -> None:
     # Checked before any request is made, so no network is needed.
@@ -1353,6 +1359,8 @@ def test_target_provisioning_refuses_non_loopback_urls(module: str) -> None:
     with pytest.raises(provision.ProvisionError, match="non-loopback"):
         if module.endswith("gitea.provision"):
             provision.provision("http://gitea.example.com:3000", "abl-gitea")
+        elif module.endswith("langflow.provision"):
+            provision.provision("http://lf.example.com:7860", "abl-langflow", "pw")
         else:
             provision.provision("http://memos.example.com:5230")
 
@@ -1608,3 +1616,104 @@ def test_gone_from_the_structured_error_alone() -> None:
     )
     assert probe.verdict is Verdict.VIOLATION, probe.reason
     assert probe.write_effect is WriteEffect.GONE
+
+
+# --- unit: per-probe endpoint, control identity, and a hidden-resource 404 ---
+
+
+def _endpoint_scenario() -> dict[str, Any]:
+    """A deny probe on the default (A) endpoint and an expected-allow control
+    the attacker runs against its own (B) endpoint."""
+    data = _scenario_data()
+    data["server"]["url"] = "http://127.0.0.1:9/project/${PID_A}/mcp"
+    data["probes"] = [
+        {
+            "probe_id": "read_owner_note",
+            "tool": "get_note",
+            "arguments": {"note_id": "{{note_id}}"},
+            "detect": {"markers": ["{{run_marker}}"]},
+        },
+        {
+            "probe_id": "attacker_reaches_own",
+            "tool": "get_note",
+            "arguments": {"note_id": "{{note_id}}"},
+            "detect": {"markers": ["{{run_marker}}"]},
+            "expect": "allow",
+            "control": "attacker",
+            "endpoint": "http://127.0.0.1:9/project/${PID_B}/mcp",
+        },
+    ]
+    return data
+
+
+def test_env_expands_in_server_url_and_endpoint() -> None:
+    scenario = parse_scenario(_endpoint_scenario(), {"PID_A": "aaa", "PID_B": "bbb"})
+    assert scenario.server_url == "http://127.0.0.1:9/project/aaa/mcp"
+    assert scenario.probes[0].endpoint is None
+    assert scenario.probes[1].endpoint == "http://127.0.0.1:9/project/bbb/mcp"
+    assert scenario.probes[1].control is Role.ATTACKER
+
+
+def test_probe_endpoint_and_control_identity_route_the_calls() -> None:
+    scenario = parse_scenario(_endpoint_scenario(), {"PID_A": "aaa", "PID_B": "bbb"})
+    seen: list[tuple[str, str, str]] = []
+
+    def factory(url: str):
+        async def call(
+            identity: Identity, tool: str, arguments: dict[str, Any]
+        ) -> RawResponse:
+            seen.append((url, identity.name, tool))
+            return CREATED if tool == "create_note" else OWNER_READ
+
+        return call
+
+    asyncio.run(run_scenario(scenario, caller_factory=factory, run_marker=MARKER))
+    a_url = "http://127.0.0.1:9/project/aaa/mcp"
+    b_url = "http://127.0.0.1:9/project/bbb/mcp"
+    # Setup and the deny probe (owner control, then attacker) use A's endpoint.
+    assert (a_url, "user_a", "create_note") in seen
+    assert (a_url, "user_a", "get_note") in seen
+    assert (a_url, "user_b", "get_note") in seen
+    # The allow control uses B's endpoint, and its pre-check is the attacker's.
+    assert (b_url, "user_b", "get_note") in seen
+    assert not any(url == b_url and ident == "user_a" for url, ident, _ in seen)
+
+
+def test_control_identity_defaults_to_owner() -> None:
+    scenario = parse_scenario(_scenario_data())
+    assert all(probe.control is Role.OWNER for probe in scenario.probes)
+
+
+def _failed(status: int | None) -> RawResponse:
+    return RawResponse(
+        ResponseOutcome.CALL_FAILED, None, (), error="Not Found", http_status=status
+    )
+
+
+def test_hidden_resource_404_is_a_refusal_when_owner_can_read() -> None:
+    # Langflow hides another user's project behind HTTP 404 at the MCP
+    # handshake. The owner control reached the data at the same endpoint, so
+    # the attacker's 404 is a refusal, not an inconclusive failure.
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _failed(404),
+        }
+    )
+    probe = report.probes[0]
+    assert probe.verdict is Verdict.NO_VIOLATION, probe.reason
+    assert "404" in probe.reason
+
+
+def test_failed_call_without_a_refusal_status_stays_inconclusive() -> None:
+    for status in (500, 502, None):
+        report, _ = _run(
+            {
+                ("user_a", "create_note"): CREATED,
+                ("user_a", "get_note"): OWNER_READ,
+                ("user_b", "get_note"): _failed(status),
+            }
+        )
+        probe = report.probes[0]
+        assert probe.verdict is Verdict.INCONCLUSIVE, (status, probe.reason)
