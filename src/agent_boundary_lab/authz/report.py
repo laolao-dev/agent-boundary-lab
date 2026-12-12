@@ -30,6 +30,8 @@ def _call(label: str, call: CallRecord | None) -> list[str]:
         f"`{json.dumps(request.arguments, ensure_ascii=False)}`",
         f"- Outcome: `{response.outcome.value}` (is_error={response.is_error})",
     ]
+    if request.endpoint:
+        lines.insert(3, f"- Endpoint: `{request.endpoint}`")
     if response.error:
         lines.append(f"- Call error: `{response.error}`")
     if response.truncated:
@@ -112,8 +114,9 @@ def report_markdown(report: AuthzReport) -> str:
             lines += _call("Baseline read before the write (verifier)", probe.control)
             lines += ["Baseline evidence (original values present):", ""]
         else:
-            lines += _call("Control (owner)", probe.control)
-            lines += ["Control evidence (owner must see its own data):", ""]
+            who = probe.control.request.identity if probe.control else "owner"
+            lines += _call(f"Control ({who})", probe.control)
+            lines += [f"Control evidence ({who} must see its own data):", ""]
         lines += _evidence(probe.control_evidence)
         lines.append("")
         lines += _call("Probe (attacker)", probe.attempt)

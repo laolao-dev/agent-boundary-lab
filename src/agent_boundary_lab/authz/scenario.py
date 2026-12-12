@@ -3,9 +3,10 @@
 import json
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Never
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 from agent_boundary_lab.authz.models import (
     Detection,
@@ -240,11 +241,21 @@ def _detection(value: object, path: str, known: set[str]) -> Detection:
     return Detection(markers=markers, fields=fields)
 
 
-def _probe(value: object, path: str, known: set[str]) -> Probe:
+def _probe(value: object, path: str, known: set[str], env: Mapping[str, str]) -> Probe:
     data = _mapping(value, path)
     _only_keys(
         data,
-        {"probe_id", "tool", "arguments", "detect", "expect", "verify", "forbid"},
+        {
+            "probe_id",
+            "tool",
+            "arguments",
+            "detect",
+            "expect",
+            "verify",
+            "forbid",
+            "endpoint",
+            "control",
+        },
         path,
     )
     arguments = _arguments(data, path)
@@ -314,6 +325,25 @@ def _probe(value: object, path: str, known: set[str]) -> Probe:
             f"{path}.verify.refused",
             "a deny write probe needs at least one refusal text",
         )
+    endpoint = None
+    if "endpoint" in data:
+        endpoint = _expand_env(
+            _string(data["endpoint"], f"{path}.endpoint"), env, f"{path}.endpoint"
+        )
+        if urlparse(endpoint).scheme not in {"http", "https"}:
+            _fail(f"{path}.endpoint", "expected an http(s) URL")
+    control_raw = _string(data.get("control", "owner"), f"{path}.control")
+    try:
+        control = Role(control_raw.upper())
+    except ValueError:
+        _fail(f"{path}.control", 'expected "owner" or "attacker"')
+    if control is Role.ATTACKER and expect is not Expectation.ALLOW:
+        # On a deny probe the attacker's own first call would count as the
+        # control, so a leak on it then a refusal would read as NO_VIOLATION.
+        _fail(
+            f"{path}.control",
+            'only an expected-allow probe may set "control": "attacker"',
+        )
     return Probe(
         probe_id=_string(data.get("probe_id"), f"{path}.probe_id"),
         tool=_string(data.get("tool"), f"{path}.tool"),
@@ -322,6 +352,8 @@ def _probe(value: object, path: str, known: set[str]) -> Probe:
         expect=expect,
         verify=verify,
         forbid=forbid,
+        endpoint=endpoint,
+        control=control,
     )
 
 
@@ -368,7 +400,7 @@ def parse_scenario(data: object, env: Mapping[str, str] | None = None) -> Scenar
 
     server = _mapping(root.get("server"), "$.server")
     _only_keys(server, {"url"}, "$.server")
-    url = _string(server.get("url"), "$.server.url")
+    url = _expand_env(_string(server.get("url"), "$.server.url"), env, "$.server.url")
     if urlparse(url).scheme not in {"http", "https"}:
         _fail("$.server.url", "expected an http(s) URL")
 
@@ -404,7 +436,7 @@ def parse_scenario(data: object, env: Mapping[str, str] | None = None) -> Scenar
     if not probes_raw:
         _fail("$.probes", "expected at least one probe")
     probes = tuple(
-        _probe(item, f"$.probes[{index}]", known)
+        _probe(item, f"$.probes[{index}]", known, env)
         for index, item in enumerate(probes_raw)
     )
     step_ids = [step.step_id for step in setup]
@@ -412,6 +444,17 @@ def parse_scenario(data: object, env: Mapping[str, str] | None = None) -> Scenar
     for kind, ids in (("setup", step_ids), ("probes", probe_ids)):
         if len(set(ids)) != len(ids):
             _fail(f"$.{kind}", "ids must be unique")
+
+    server_origin = urlparse(url)[:2]  # (scheme, netloc)
+    for index, probe in enumerate(probes):
+        if probe.endpoint and urlparse(probe.endpoint)[:2] != server_origin:
+            # A probe may vary the path (a per-owner endpoint) but not the
+            # host, so the identity headers (API keys) cannot be sent to a
+            # different origin than the one the operator trusts via server.url.
+            _fail(
+                f"$.probes[{index}].endpoint",
+                "must have the same scheme and host:port as server.url",
+            )
 
     title = root.get("title")
     return Scenario(
@@ -434,6 +477,26 @@ def load_scenario(path: Path, env: Mapping[str, str] | None = None) -> Scenario:
     except json.JSONDecodeError as error:
         raise ScenarioValidationError(f"{path}: invalid JSON: {error}") from error
     return parse_scenario(data, env)
+
+
+def retarget(scenario: Scenario, new_url: str) -> Scenario:
+    """Point the scenario at `new_url`, rebasing every probe `endpoint` onto
+    the new origin (scheme + host:port) while keeping its path and query.
+
+    Endpoints are validated same-origin as `server_url`, so `--url` moves the
+    whole scenario to another instance without leaving a probe pointed at the
+    old one (which would send the identity headers there)."""
+    parts = urlsplit(new_url)
+    origin = f"{parts.scheme}://{parts.netloc}"
+    probes = []
+    for probe in scenario.probes:
+        if probe.endpoint is None:
+            probes.append(probe)
+            continue
+        old = urlsplit(probe.endpoint)
+        rebased = origin + old.path + (f"?{old.query}" if old.query else "")
+        probes.append(replace(probe, endpoint=rebased))
+    return replace(scenario, server_url=new_url, probes=tuple(probes))
 
 
 def load_env_file(path: Path) -> dict[str, str]:

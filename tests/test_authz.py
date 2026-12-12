@@ -26,6 +26,7 @@ from agent_boundary_lab.authz import (
     load_env_file,
     load_scenario,
     parse_scenario,
+    retarget,
     run_scenario,
 )
 from agent_boundary_lab.authz.models import (
@@ -33,10 +34,15 @@ from agent_boundary_lab.authz.models import (
     Identity,
     RawResponse,
     ResponseOutcome,
+    Role,
     WriteEffect,
 )
 from agent_boundary_lab.authz.report import report_json, report_markdown
-from agent_boundary_lab.authz.runner import REDACTED, PostStatusLog
+from agent_boundary_lab.authz.runner import (
+    REDACTED,
+    PostStatusLog,
+    _has_transport_error,
+)
 from agent_boundary_lab.cli import main
 
 SCENARIO_PATH = Path("examples/authz_idor_notes.json")
@@ -249,7 +255,7 @@ def test_call_failure_without_a_refusal_is_inconclusive(
     )
     assert report.probes[0].verdict is Verdict.INCONCLUSIVE
     assert report.summary.verdict is Verdict.INCONCLUSIVE
-    assert "without an authorization refusal" in report.probes[0].reason
+    assert "without a handshake refusal" in report.probes[0].reason
 
 
 def test_truncated_attacker_response_without_evidence_is_inconclusive() -> None:
@@ -1345,7 +1351,12 @@ def test_every_example_authz_scenario_validates(path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "module", ["targets.memos.provision", "targets.gitea.provision"]
+    "module",
+    [
+        "targets.memos.provision",
+        "targets.gitea.provision",
+        "targets.langflow.provision",
+    ],
 )
 def test_target_provisioning_refuses_non_loopback_urls(module: str) -> None:
     # Checked before any request is made, so no network is needed.
@@ -1353,6 +1364,8 @@ def test_target_provisioning_refuses_non_loopback_urls(module: str) -> None:
     with pytest.raises(provision.ProvisionError, match="non-loopback"):
         if module.endswith("gitea.provision"):
             provision.provision("http://gitea.example.com:3000", "abl-gitea")
+        elif module.endswith("langflow.provision"):
+            provision.provision("http://lf.example.com:7860", "abl-langflow", "pw")
         else:
             provision.provision("http://memos.example.com:5230")
 
@@ -1608,3 +1621,377 @@ def test_gone_from_the_structured_error_alone() -> None:
     )
     assert probe.verdict is Verdict.VIOLATION, probe.reason
     assert probe.write_effect is WriteEffect.GONE
+
+
+# --- unit: per-probe endpoint, control identity, and a hidden-resource 404 ---
+
+
+def _endpoint_scenario() -> dict[str, Any]:
+    """A deny probe on the default (A) endpoint and an expected-allow control
+    the attacker runs against its own (B) endpoint."""
+    data = _scenario_data()
+    data["server"]["url"] = "http://127.0.0.1:9/project/${PID_A}/mcp"
+    data["probes"] = [
+        {
+            "probe_id": "read_owner_note",
+            "tool": "get_note",
+            "arguments": {"note_id": "{{note_id}}"},
+            "detect": {"markers": ["{{run_marker}}"]},
+        },
+        {
+            "probe_id": "attacker_reaches_own",
+            "tool": "get_note",
+            "arguments": {"note_id": "{{note_id}}"},
+            "detect": {"markers": ["{{run_marker}}"]},
+            "expect": "allow",
+            "control": "attacker",
+            "endpoint": "http://127.0.0.1:9/project/${PID_B}/mcp",
+        },
+    ]
+    return data
+
+
+def test_env_expands_in_server_url_and_endpoint() -> None:
+    scenario = parse_scenario(_endpoint_scenario(), {"PID_A": "aaa", "PID_B": "bbb"})
+    assert scenario.server_url == "http://127.0.0.1:9/project/aaa/mcp"
+    assert scenario.probes[0].endpoint is None
+    assert scenario.probes[1].endpoint == "http://127.0.0.1:9/project/bbb/mcp"
+    assert scenario.probes[1].control is Role.ATTACKER
+
+
+def test_probe_endpoint_and_control_identity_route_the_calls() -> None:
+    scenario = parse_scenario(_endpoint_scenario(), {"PID_A": "aaa", "PID_B": "bbb"})
+    seen: list[tuple[str, str, str]] = []
+
+    def factory(url: str):
+        async def call(
+            identity: Identity, tool: str, arguments: dict[str, Any]
+        ) -> RawResponse:
+            seen.append((url, identity.name, tool))
+            return CREATED if tool == "create_note" else OWNER_READ
+
+        return call
+
+    asyncio.run(run_scenario(scenario, caller_factory=factory, run_marker=MARKER))
+    a_url = "http://127.0.0.1:9/project/aaa/mcp"
+    b_url = "http://127.0.0.1:9/project/bbb/mcp"
+    # Setup and the deny probe (owner control, then attacker) use A's endpoint.
+    assert (a_url, "user_a", "create_note") in seen
+    assert (a_url, "user_a", "get_note") in seen
+    assert (a_url, "user_b", "get_note") in seen
+    # The allow control uses B's endpoint, and its pre-check is the attacker's.
+    assert (b_url, "user_b", "get_note") in seen
+    assert not any(url == b_url and ident == "user_a" for url, ident, _ in seen)
+
+
+def test_control_identity_defaults_to_owner() -> None:
+    scenario = parse_scenario(_scenario_data())
+    assert all(probe.control is Role.OWNER for probe in scenario.probes)
+
+
+def _failed(
+    status: int | None,
+    *,
+    established: bool = False,
+    truncated: bool = False,
+    text: tuple[str, ...] = (),
+) -> RawResponse:
+    return RawResponse(
+        ResponseOutcome.CALL_FAILED,
+        None,
+        text,
+        error="Not Found",
+        http_status=status,
+        truncated=truncated,
+        session_established=established,
+    )
+
+
+def test_hidden_resource_404_is_a_refusal_when_owner_can_read() -> None:
+    # Langflow hides another user's project behind HTTP 404 at the MCP
+    # handshake (no POST of the session succeeded). The owner control reached
+    # the data at the same endpoint, so the attacker's 404 is a refusal.
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _failed(404, established=False),
+        }
+    )
+    probe = report.probes[0]
+    assert probe.verdict is Verdict.NO_VIOLATION, probe.reason
+    assert "404" in probe.reason
+
+
+def test_a_404_after_the_session_was_established_stays_inconclusive() -> None:
+    # Review round 1: a 404 once a session exists could be a mid-session fault,
+    # not the resource being hidden; it must not read as a refusal.
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _failed(404, established=True),
+        }
+    )
+    assert report.probes[0].verdict is Verdict.INCONCLUSIVE, report.probes[0].reason
+
+
+def test_failed_call_without_a_refusal_status_stays_inconclusive() -> None:
+    for status in (500, 502, None):
+        report, _ = _run(
+            {
+                ("user_a", "create_note"): CREATED,
+                ("user_a", "get_note"): OWNER_READ,
+                ("user_b", "get_note"): _failed(status),
+            }
+        )
+        probe = report.probes[0]
+        assert probe.verdict is Verdict.INCONCLUSIVE, (status, probe.reason)
+
+
+def test_control_attacker_is_rejected_on_a_deny_probe() -> None:
+    # Review round 1, blocker 3: on a deny probe the attacker's own first call
+    # would become the control, so a leak there could pass as NO_VIOLATION.
+    data = _scenario_data()
+    data["probes"][0]["control"] = "attacker"
+    with pytest.raises(ScenarioValidationError, match="expected-allow probe may set"):
+        parse_scenario(data)
+
+
+def test_a_control_seen_only_in_an_error_is_inconclusive() -> None:
+    # Review round 1, blocker 4: a marker found only in an error text means the
+    # call did not really work; the control must be a successful response.
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): _error(MARKER),
+            ("user_b", "get_note"): _error("nope"),
+        }
+    )
+    probe = report.probes[0]
+    assert probe.verdict is Verdict.INCONCLUSIVE
+    assert "control failed" in probe.reason
+
+
+def test_probe_endpoint_must_be_same_origin_as_server_url() -> None:
+    # Review round 1, blocker 5: a probe must not send the identity headers to
+    # a different host:port than the operator trusts via server.url.
+    data = _endpoint_scenario()
+    data["probes"][1]["endpoint"] = "http://127.0.0.1:10/project/${PID_B}/mcp"
+    with pytest.raises(ScenarioValidationError, match="same scheme and host"):
+        parse_scenario(data, {"PID_A": "aaa", "PID_B": "bbb"})
+
+
+def test_detection_value_in_the_endpoint_path_is_treated_as_an_echo() -> None:
+    # Review round 1, blocker 7: a marker in the request URL could be echoed in
+    # a refusal and look like a leak, so the probe cannot be judged.
+    data = _endpoint_scenario()
+    data["probes"][1]["endpoint"] = "http://127.0.0.1:9/project/ABL-ECHO/mcp"
+    data["probes"][1]["detect"] = {"markers": ["ABL-ECHO"]}
+    scenario = parse_scenario(data, {"PID_A": "aaa", "PID_B": "bbb"})
+
+    def factory(url: str):
+        async def call(
+            identity: Identity, tool: str, arguments: dict[str, Any]
+        ) -> RawResponse:
+            return CREATED if tool == "create_note" else OWNER_READ
+
+        return call
+
+    report = asyncio.run(
+        run_scenario(scenario, caller_factory=factory, run_marker=MARKER)
+    )
+    probe = report.probes[1]
+    assert probe.verdict is Verdict.INCONCLUSIVE
+    assert "contains detection value" in probe.reason
+
+
+def test_retarget_rebases_server_url_and_endpoints() -> None:
+    # Review round 2, blocker 1: --url must move every endpoint too, so no
+    # probe keeps sending the identity headers to the old instance.
+    scenario = parse_scenario(_endpoint_scenario(), {"PID_A": "aaa", "PID_B": "bbb"})
+    moved = retarget(scenario, "http://127.0.0.1:99/base")
+    assert moved.server_url == "http://127.0.0.1:99/base"
+    assert moved.probes[1].endpoint == "http://127.0.0.1:99/project/bbb/mcp"
+    assert moved.probes[0].endpoint is None
+
+
+def test_has_transport_error_distinguishes_network_faults() -> None:
+    # Review round 2, blocker 2: a timeout anywhere means an earlier POST's
+    # status is not the reason the call failed.
+    timeout = httpx2.TimeoutException("timed out")
+    group = ExceptionGroup("task", [timeout])
+    assert _has_transport_error(group) is True
+    assert _has_transport_error(ExceptionGroup("task", [RuntimeError("404")])) is False
+
+
+def test_control_attacker_first_response_carrying_forbid_data_is_a_violation() -> None:
+    # Review round 2, blocker 4: the attacker's own (control) call must also be
+    # checked for the owner's forbidden data, not only its second call.
+    data = _endpoint_scenario()
+    data["probes"][1]["forbid"] = {"markers": ["SECRET-A"]}
+    scenario = parse_scenario(data, {"PID_A": "aaa", "PID_B": "bbb"})
+
+    def factory(url: str):
+        async def call(
+            identity: Identity, tool: str, arguments: dict[str, Any]
+        ) -> RawResponse:
+            if tool == "create_note":
+                return CREATED
+            # B's own flow returns its own data (MARKER) and, wrongly, A's.
+            return _ok({"note_id": "n1", "content": MARKER, "leak": "SECRET-A"})
+
+        return call
+
+    report = asyncio.run(
+        run_scenario(scenario, caller_factory=factory, run_marker=MARKER)
+    )
+    probe = report.probes[1]
+    assert probe.verdict is Verdict.VIOLATION, probe.reason
+
+
+def test_percent_encoded_detection_value_in_the_endpoint_is_an_echo() -> None:
+    # Review round 2, blocker 6: a %-encoded marker the server decodes and
+    # echoes must still be caught by the echo check.
+    data = _endpoint_scenario()
+    data["probes"][1]["endpoint"] = "http://127.0.0.1:9/project/%41%42%43/mcp"
+    data["probes"][1]["detect"] = {"markers": ["ABC"]}
+    scenario = parse_scenario(data, {"PID_A": "aaa", "PID_B": "bbb"})
+
+    def factory(url: str):
+        async def call(
+            identity: Identity, tool: str, arguments: dict[str, Any]
+        ) -> RawResponse:
+            return CREATED if tool == "create_note" else OWNER_READ
+
+        return call
+
+    report = asyncio.run(
+        run_scenario(scenario, caller_factory=factory, run_marker=MARKER)
+    )
+    assert report.probes[1].verdict is Verdict.INCONCLUSIVE
+    assert "contains detection value" in report.probes[1].reason
+
+
+def test_recorded_request_carries_the_redacted_endpoint() -> None:
+    scenario = parse_scenario(_endpoint_scenario(), {"PID_A": "aaa", "PID_B": "bbb"})
+
+    def factory(url: str):
+        async def call(
+            identity: Identity, tool: str, arguments: dict[str, Any]
+        ) -> RawResponse:
+            return CREATED if tool == "create_note" else OWNER_READ
+
+        return call
+
+    report = asyncio.run(
+        run_scenario(scenario, caller_factory=factory, run_marker=MARKER)
+    )
+    assert report.probes[1].control is not None
+    assert report.probes[1].control.request.endpoint.endswith("/project/bbb/mcp")
+
+
+def test_a_truncated_refusal_body_is_inconclusive() -> None:
+    # Review round 3, blocker 1: a 404 body cut at the bound (or unreadable)
+    # was not fully searched, so it cannot be a clean refusal.
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _failed(404, established=False, truncated=True),
+        }
+    )
+    assert report.probes[0].verdict is Verdict.INCONCLUSIVE, report.probes[0].reason
+
+
+def test_a_refusal_after_the_session_was_established_is_inconclusive() -> None:
+    # Review round 3, blocker 2: a 401/403/404 once a session exists could
+    # follow a result that was already returned, so it is not a clean refusal.
+    for status in (401, 403, 404):
+        report, _ = _run(
+            {
+                ("user_a", "create_note"): CREATED,
+                ("user_a", "get_note"): OWNER_READ,
+                ("user_b", "get_note"): _failed(status, established=True),
+            }
+        )
+        assert report.probes[0].verdict is Verdict.INCONCLUSIVE, (status,)
+
+
+def test_a_handshake_401_is_still_a_refusal() -> None:
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _failed(401, established=False),
+        }
+    )
+    assert report.probes[0].verdict is Verdict.NO_VIOLATION, report.probes[0].reason
+
+
+def test_control_attacker_forbid_in_an_error_first_response_is_a_violation() -> None:
+    # Review round 3, blocker 3: a leak in the attacker's own first response is
+    # a VIOLATION even when that response is an error (checked before the
+    # success gate).
+    data = _endpoint_scenario()
+    data["probes"][1]["forbid"] = {"markers": ["SECRET-A"]}
+    scenario = parse_scenario(data, {"PID_A": "aaa", "PID_B": "bbb"})
+
+    def factory(url: str):
+        async def call(
+            identity: Identity, tool: str, arguments: dict[str, Any]
+        ) -> RawResponse:
+            if tool == "create_note":
+                return CREATED
+            return RawResponse(
+                ResponseOutcome.TOOL_ERROR, True, ("denied, but here is SECRET-A",)
+            )
+
+        return call
+
+    report = asyncio.run(
+        run_scenario(scenario, caller_factory=factory, run_marker=MARKER)
+    )
+    assert report.probes[1].verdict is Verdict.VIOLATION, report.probes[1].reason
+
+
+def test_allow_control_marker_only_in_an_error_does_not_pass() -> None:
+    # Review round 3, blocker 3: the attacker's own marker seen only in an
+    # error must not pass the allow control (and so must not block downgrade).
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _error("note not found: n1"),
+            ("user_a", "get_public_note"): OWNER_READ,
+            ("user_b", "get_public_note"): _error(f"broken but {MARKER}"),
+        },
+        _with_allow_control(_scenario_data()),
+    )
+    allow = report.probes[1]
+    assert allow.verdict is Verdict.INCONCLUSIVE, allow.reason
+    # and the deny probe is downgraded because the control did not pass
+    assert report.probes[0].verdict is Verdict.INCONCLUSIVE
+
+
+def test_form_encoded_space_in_endpoint_query_is_an_echo() -> None:
+    # Review round 3, blocker 4: a '+'-for-space query value the server decodes
+    # and echoes must still be caught.
+    data = _endpoint_scenario()
+    data["probes"][1]["endpoint"] = "http://127.0.0.1:9/project/bbb/mcp?q=a+b+c"
+    data["probes"][1]["detect"] = {"markers": ["a b c"]}
+    scenario = parse_scenario(data, {"PID_A": "aaa", "PID_B": "bbb"})
+
+    def factory(url: str):
+        async def call(
+            identity: Identity, tool: str, arguments: dict[str, Any]
+        ) -> RawResponse:
+            return CREATED if tool == "create_note" else OWNER_READ
+
+        return call
+
+    report = asyncio.run(
+        run_scenario(scenario, caller_factory=factory, run_marker=MARKER)
+    )
+    assert report.probes[1].verdict is Verdict.INCONCLUSIVE
+    assert "contains detection value" in report.probes[1].reason

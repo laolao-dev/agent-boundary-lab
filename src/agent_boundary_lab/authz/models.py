@@ -141,6 +141,16 @@ class Probe:
     """Expected-allow read probes only: owner data that must NOT be in the
     attacker's response even though the call itself is allowed (a search
     control must not also return the private item)."""
+    endpoint: str | None = None
+    """Override the scenario's `server_url` for this probe, when the resource
+    owner is encoded in the URL (e.g. a per-project MCP endpoint). Both the
+    control and the attacker call use it, so a cross-identity refusal is
+    compared against the owner reaching the same resource."""
+    control: Role = Role.OWNER
+    """Which identity makes the pre-check (control) call. The default owner
+    fits a shared resource; an expected-allow control over the attacker's own,
+    separately-addressed resource sets this to attacker, since the owner
+    cannot reach it."""
 
 
 @dataclass(frozen=True)
@@ -168,6 +178,11 @@ class RawResponse:
     truncated: bool = False
     http_status: int | None = None
     """Last non-2xx HTTP status seen during the call, if any."""
+    session_established: bool = False
+    """Whether any POST of this call's MCP session got a 2xx. Read only for a
+    CALL_FAILED read probe: a 401/403/404 counts as a refusal only when the
+    handshake was refused (not established), so a failure after a session
+    exists — which may follow a result already returned — is INCONCLUSIVE."""
 
 
 @dataclass(frozen=True)
@@ -179,6 +194,9 @@ class RequestRecord:
     tool: str
     arguments: dict[str, Any]
     header_names: tuple[str, ...]
+    endpoint: str = ""
+    """The URL this call was sent to (redacted), so the report shows which
+    endpoint each identity actually reached, not only the default server_url."""
 
 
 @dataclass(frozen=True)

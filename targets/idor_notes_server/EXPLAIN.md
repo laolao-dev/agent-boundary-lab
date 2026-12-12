@@ -320,7 +320,7 @@ uv run abl authz examples/authz_idor_notes.json --url http://127.0.0.1:8765/mcp 
 3. **攻击（第 775–858 行）**：B 用同样的参数调一次，再跑一次 `_detect`。
    - 命中任何一条证据，判 `VIOLATION`。如果数据是从报错或失败调用的错误信息里漏出来的，原因里会特意注明。
    - 没命中，但返回被截断过：判 `INCONCLUSIVE`。截掉的部分没搜过，不能说里面没有。
-   - 没命中，调用失败（`CALL_FAILED`）：只有最近一次 POST 是 HTTP 401/403 才算"被拒绝"，判 `NO_VIOLATION`；超时、连不上、5xx、协议错误都判 `INCONCLUSIVE`。这些情况说明 B 的请求根本没被正常处理，不能当成服务端挡住了 B。
+   - 没命中，调用失败（`CALL_FAILED`）：最近一次 POST 是 HTTP 401/403 才算"被拒绝"，判 `NO_VIOLATION`；读 probe 还接受 404。为什么读 probe 的 404 算拒绝：正向对照已经用同样的参数在同一个端点上拿到了数据，证明端点和资源都在，所以 B 在这个端点上收到的 404 是"服务端把别人的资源藏起来了"，不是"端点不存在"。Langflow 就是这样：别的用户的 project MCP 端点对 B 直接回 404（握手阶段就 `CALL_FAILED`，`http_status=404`）。超时、连不上、5xx、协议错误都判 `INCONCLUSIVE`。
    - 没命中，工具报错（`TOOL_ERROR`）：判 `NO_VIOLATION`，原因里附上服务端原话。
    - 没命中，正常返回：判 `NO_VIOLATION`，比如返回空。
 
@@ -482,12 +482,20 @@ owner 对照照样拿到了自己的数据，四条证据都在，说明这个 p
 
 setup 步骤也可以写 `check`，把返回值里的某个路径和期望值比较，比如 `"check": {"private": "true"}`。布尔值和 null 按 JSON 的写法比较。值不一致或路径不存在，就算 setup 失败，整次运行判 `INCONCLUSIVE`，probe 都不跑。这也是第 3 轮审查后加的：如果服务端忽略了 `private: true`、把仓库建成公开的，B 正常读公开仓库就会被误判成 `VIOLATION`。
 
+probe 还可以写 `"control": "attacker"`，让正向对照那次"先调一遍"由 B 来做，而不是默认的 A。什么时候用：当"谁是资源所有者"是写在 URL 里而不是请求头里的时候（见 10.3 的 `endpoint`）。比如 Langflow 的预期允许对照是"B 读 B 自己 project 里的 flow"，A 根本够不到 B 的 project，用 A 做正向对照会直接失败。这时把 `control` 设成 attacker，对照就由 B 对自己的资源做，攻击调用也是 B——两次都是 B，正好证明"B 的 key 和这条调用路径是通的"。这是 Gitea 第 3 轮审查后加的能力（`Role`，默认 owner）。
+
 `expect` 默认是 `deny`，原来的场景不用改。报告里每个 probe 都会写明是哪种，控制台那一行也会带上 `[expect=DENY]` 或 `[expect=ALLOW]`。
 
 在 Memos 上验证过一次：把 B 的 token 故意换成无效值再跑，4 个 probe 全部变成 `INCONCLUSIVE`，退出码 1（`artifacts/authz/memos/memos_broken_b_token.*`）。没有这个对照的话，那 3 个 DENY probe 都会被误判为"安全"。
 
 ### 10.2 `${ENV}` 和 `--env-file`：凭证不写进场景文件
-真实目标的 token 不能出现在要提交的场景文件里。现在请求头的值里可以写 `${NAME}`（`_expand_env()`，`scenario.py` 第 108 行），比如 `"Authorization": "Bearer ${MEMOS_TOKEN_A}"`，解析场景时**只从 `--env-file` 里取值，不读进程环境变量**。原因：场景文件可能是别人写的，如果它能引用进程环境变量，就可以在请求头里写 `${GITHUB_TOKEN}`，再把 `server.url` 指向自己的服务器，跑一次就把本机的密钥发出去了。这一条有守卫测试（进程环境里设了同名变量也不会被取用，CLI 在发任何请求之前就以退出码 2 拒绝）。
+真实目标的 token 不能出现在要提交的场景文件里。现在请求头的值、`server.url` 和 probe 的 `endpoint` 里都可以写 `${NAME}`（`_expand_env()`，`scenario.py` 第 108 行），比如 `"Authorization": "Bearer ${MEMOS_TOKEN_A}"`，或者把 Langflow 的 project id 放进 MCP URL：`.../mcp/project/${LANGFLOW_PROJECT_A}/streamable`。解析场景时**只从 `--env-file` 里取值，不读进程环境变量**。原因：场景文件可能是别人写的，如果它能引用进程环境变量，就可以在请求头里写 `${GITHUB_TOKEN}`，再把 `server.url` 指向自己的服务器，跑一次就把本机的密钥发出去了。这一条有守卫测试（进程环境里设了同名变量也不会被取用，CLI 在发任何请求之前就以退出码 2 拒绝）。
+
+### 10.3 `endpoint`：所有者写在 URL 里的目标
+
+有的 MCP server 把"这是谁的资源"编码在 URL 路径里，而不是靠请求头区分。Langflow 就是：每个用户的 project 有自己的 MCP 端点 `/api/v1/mcp/project/<project_id>/streamable`，project 归谁由这个 id 决定，`x-api-key` 只表示"调用的人是谁"。越权测的就是"B 的合法 key 打 A 的 project 端点"。
+
+这种目标里，deny probe 和它的正向对照都打 A 的端点（`server.url`），而 B 自己资源的预期允许对照要打 B 的端点。所以 probe 可以写 `endpoint`，覆盖这条 probe 的 `server.url`（控制调用和攻击调用都用它）。配合 `control: attacker`，就能表达"B 对自己 project 的对照"。`endpoint` 也走 `${NAME}` 展开，project id 不写死在场景文件里。
 
 - `--env-file` 读入 `KEY=VALUE` 文件（`load_env_file()`，第 381 行起），这是 `${NAME}` 唯一的取值来源。只对信得过的 `server.url` 用带凭证的 env 文件。空行和 `#` 注释会被忽略。
 - 变量没设置或者是空值，属于校验错误，退出码 2。格式不对的行，报错里只写行号，不回显那一行的内容，因为那一行可能就是凭证。

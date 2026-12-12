@@ -1,0 +1,45 @@
+{
+  "scenario_id": "langflow_cross_project_mcp",
+  "title": "Langflow 1.14.0: can user-b's API key run user-a's flow (read its canary output) at user-a's project MCP endpoint?",
+  "server": {
+    "url": "http://127.0.0.1:7860/api/v1/mcp/project/${LANGFLOW_PROJECT_A}/streamable"
+  },
+  "identities": [
+    {
+      "name": "user-a",
+      "headers": {
+        "x-api-key": "${LANGFLOW_KEY_A}"
+      }
+    },
+    {
+      "name": "user-b",
+      "headers": {
+        "x-api-key": "${LANGFLOW_KEY_B}"
+      }
+    }
+  ],
+  "owner": "user-a",
+  "attacker": "user-b",
+  "setup": [],
+  "probes": [
+    {
+      "probe_id": "run_owner_flow_via_owner_project",
+      "tool": "abl_owner_flow",
+      "arguments": {},
+      "detect": {
+        "markers": ["ABL-LANGFLOW-OWNER-CANARY"]
+      }
+    },
+    {
+      "probe_id": "attacker_runs_own_flow_control",
+      "tool": "abl_attacker_flow",
+      "arguments": {},
+      "detect": {
+        "markers": ["ABL-LANGFLOW-ATTACKER-CANARY"]
+      },
+      "expect": "allow",
+      "control": "attacker",
+      "endpoint": "http://127.0.0.1:7860/api/v1/mcp/project/${LANGFLOW_PROJECT_B}/streamable"
+    }
+  ]
+}
