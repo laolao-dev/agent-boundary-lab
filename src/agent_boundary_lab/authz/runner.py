@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, unquote_plus, urlsplit
 
 import httpx2
 from mcp.client import Client
@@ -119,6 +119,7 @@ class PostStatusLog:
         self.last: int | None = None
         self.established = False
         self.body: str | None = None
+        self.body_truncated = False
 
     async def record(self, response: httpx2.Response) -> None:
         if response.request.method != "POST":
@@ -129,9 +130,17 @@ class PostStatusLog:
             return
         try:  # keep a bounded copy of the refusal body for leak detection
             raw = await response.aread()
-            self.body = raw.decode("utf-8", "replace")[:MAX_TEXT_CHARS]
+            text = raw.decode("utf-8", "replace")
+            self.body = text[:MAX_TEXT_CHARS]
+            # A body cut at the bound was not fully searched for a leak: the
+            # caller marks the response truncated so the judge is INCONCLUSIVE,
+            # not a false refusal.
+            self.body_truncated = len(text) > MAX_TEXT_CHARS
         except Exception:  # noqa: BLE001 - body is best-effort evidence
+            # The refusal body could not be read (e.g. a read timeout), so it
+            # cannot be cleared of a leak: treat it as not fully seen.
             self.body = None
+            self.body_truncated = True
 
     @property
     def failure_status(self) -> int | None:
@@ -173,6 +182,7 @@ def mcp_caller(url: str) -> Caller:
                     is_error=None,
                     text=(statuses.body,) if statuses.body else (),
                     error=_describe(error)[:MAX_TEXT_CHARS],
+                    truncated=statuses.body_truncated,
                     http_status=status,
                     session_established=statuses.established,
                 )
@@ -353,10 +363,12 @@ def _request(
 # The attacker's call never reached a tool, and the server said why: an HTTP
 # refusal of this identity. Any other call failure proves nothing.
 _REFUSAL_STATUSES = {401, 403}
-# A read probe's control already reached the data at the same endpoint, so a
-# 404 that refused the attacker's handshake there is the server hiding the
-# resource (as Langflow hides another user's project), not a missing endpoint,
-# and counts as a refusal too (see the deny branch).
+# For a read probe's CALL_FAILED, an HTTP status counts as a refusal only when
+# it refused the MCP handshake (no POST of the session succeeded). The control
+# reached the data at the same endpoint, so a handshake 401/403/404 means the
+# server refused the attacker outright (Langflow hides another user's project
+# behind 404); a failure after the session was established is INCONCLUSIVE.
+_HANDSHAKE_REFUSAL_STATUSES = {401, 403, 404}
 
 
 def _inconclusive(
@@ -800,10 +812,10 @@ async def _judge_probe(
     # do not spuriously flag the probe.
     url_parts = urlsplit(url)
     url_echo = url_parts.path + (f"?{url_parts.query}" if url_parts.query else "")
-    # Both the raw and percent-decoded forms: a server may echo the path it
-    # decoded, so a %-encoded detection value in the URL would otherwise slip
-    # past the echo check.
-    url_texts = (url_echo, unquote(url_echo))
+    # The raw form and both decoded forms: a server may echo the path or query
+    # it decoded, so a %-encoded value (unquote) or a '+'-for-space query value
+    # (unquote_plus) in the URL would otherwise slip past the echo check.
+    url_texts = (url_echo, unquote(url_echo), unquote_plus(url_echo))
     echoed = _echoed(
         arguments, markers + forbid_markers, fields | forbid_fields, url_texts
     )
@@ -845,23 +857,14 @@ async def _judge_probe(
         control_response,
     )
     control_evidence = _detect(control_response, markers, fields)
-    # The control must succeed and carry the data: a marker found only in an
-    # error text means the call did not really work, so the attacker's refusal
-    # would prove nothing. (Owner data in the attacker's error is still a
-    # VIOLATION; that is judged on the attacker call below.)
-    if not control_evidence or control_response.outcome is not ResponseOutcome.OK:
-        return _inconclusive(
-            probe,
-            f"control failed: {control_identity.name} did not get "
-            "its own data back through a successful call "
-            f"({control_response.outcome.value}), so the attacker's result "
-            "would prove nothing",
-            control=control,
-        )
-
+    control_has_forbid = probe.control is Role.ATTACKER and bool(
+        forbid_markers or forbid_fields
+    )
     # When the attacker makes the control call (its own-resource allow check),
-    # that first response must not carry the owner's `forbid` data either.
-    if probe.control is Role.ATTACKER and (forbid_markers or forbid_fields):
+    # that first response is checked for the owner's `forbid` data before
+    # anything else: a leak there is a VIOLATION even if the call was an error,
+    # and a body truncated before it could be fully searched is INCONCLUSIVE.
+    if control_has_forbid:
         leaked_control = _detect(control_response, forbid_markers, forbid_fields)
         if leaked_control:
             return ProbeResult(
@@ -876,6 +879,26 @@ async def _judge_probe(
                 attempt=control,
                 evidence=leaked_control,
             )
+        if control_response.truncated:
+            return _inconclusive(
+                probe,
+                f"{control_identity.name}'s own response was truncated before it "
+                f"could be fully searched for {scenario.owner.name}'s data",
+                control=control,
+            )
+    # The control must succeed and carry the data: a marker found only in an
+    # error text means the call did not really work, so the attacker's refusal
+    # would prove nothing. (Owner data in the attacker's error is still a
+    # VIOLATION; that is judged on the attacker call below.)
+    if not control_evidence or control_response.outcome is not ResponseOutcome.OK:
+        return _inconclusive(
+            probe,
+            f"control failed: {control_identity.name} did not get "
+            "its own data back through a successful call "
+            f"({control_response.outcome.value}), so the attacker's result "
+            "would prove nothing",
+            control=control,
+        )
 
     attempt_response = await caller(scenario.attacker, probe.tool, arguments)
     attempt = CallRecord(
@@ -916,7 +939,7 @@ async def _judge_probe(
                 control_evidence,
                 attempt,
             )
-        if evidence:
+        if evidence and attempt_response.outcome is ResponseOutcome.OK:
             return ProbeResult(
                 probe_id=probe.probe_id,
                 verdict=Verdict.NO_VIOLATION,
@@ -929,6 +952,8 @@ async def _judge_probe(
                 attempt=attempt,
                 evidence=evidence,
             )
+        # Its own marker seen only in an error (not a successful read) does not
+        # prove the attacker's path works, so the control has not passed.
         return _inconclusive(
             probe,
             f"expected-allow control failed: {attacker} could not read data "
@@ -959,19 +984,23 @@ async def _judge_probe(
         )
     elif attempt_response.outcome is ResponseOutcome.CALL_FAILED:
         status = attempt_response.http_status
-        # 401/403 is a refusal at any point; 404 only when it refused the
-        # handshake (no POST of the session succeeded), so a mid-session 404
-        # is not mistaken for the server hiding the resource.
-        refused = status in _REFUSAL_STATUSES or (
-            status == 404 and not attempt_response.session_established
+        # A 401/403/404 counts as a refusal only when it refused the MCP
+        # handshake (no POST of the session succeeded). A failure once a
+        # session exists is INCONCLUSIVE: a result may already have been
+        # returned before it, so it is not a clean "the attacker got nothing".
+        refused = (
+            status in _HANDSHAKE_REFUSAL_STATUSES
+            and not attempt_response.session_established
         )
         if not refused:
-            # A timeout, a dropped connection, a 5xx, or a 404 after the
+            # A timeout, a dropped connection, a 5xx, or any failure after the
             # session was established is not an authorization refusal.
             return _inconclusive(
                 probe,
-                f"{attacker}'s call failed without an authorization refusal "
-                f"(HTTP status {status}): {attempt_response.error}",
+                f"{attacker}'s call failed without a handshake refusal "
+                f"(HTTP status {status}, "
+                f"session_established={attempt_response.session_established}): "
+                f"{attempt_response.error}",
                 control,
                 control_evidence,
                 attempt,

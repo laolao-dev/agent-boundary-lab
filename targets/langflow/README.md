@@ -49,22 +49,29 @@ separate MCP image.
 
 Authentication is enabled (`LANGFLOW_AUTO_LOGIN=False`) with a random,
 non-default secret key and superuser password. New users are created active so
-the two ordinary users can log in without a manual activation step.
+the two ordinary users can log in without a manual activation step. Generate
+the superuser password once in the host shell and share it with both the
+container and `provision` through the same `LANGFLOW_SUPERUSER_PASSWORD`
+environment variable (so it is never passed on argv):
 
 ```console
+export LANGFLOW_SUPERUSER_PASSWORD="$(python -c 'import secrets;print(secrets.token_urlsafe(24))')"
 docker rm -f -v abl-langflow
 docker run -d --name abl-langflow -p 127.0.0.1:7860:7860 \
   -e LANGFLOW_AUTO_LOGIN=False \
   -e LANGFLOW_SUPERUSER=abl-admin \
-  -e LANGFLOW_SUPERUSER_PASSWORD="$(python -c 'import secrets;print(secrets.token_urlsafe(24))')" \
+  -e LANGFLOW_SUPERUSER_PASSWORD \
   -e LANGFLOW_SECRET_KEY="$(python -c 'import secrets;print(secrets.token_urlsafe(32))')" \
   -e LANGFLOW_NEW_USER_IS_ACTIVE=True \
   langflowai/langflow@sha256:2f1bea9dc34afd818bdbe7bf6eca8a1e528459ae0422e3369816108357dcf90b
+# wait for http://127.0.0.1:7860/health, then provision in the same shell:
+uv run python -m targets.langflow.provision --env-file .secrets/langflow.env
+# then run the scenario:
+uv run abl authz examples/authz_langflow.json --env-file .secrets/langflow.env
 ```
 
-The `scratchpad` helper `langflow_up.sh` does this and keeps the generated
-superuser password in a local file for the provision step; it is never passed
-on argv.
+(`docker run -e LANGFLOW_SUPERUSER_PASSWORD` with no value inherits it from the
+host environment.)
 
 ## Provision
 
@@ -72,7 +79,9 @@ on argv.
 `LANGFLOW_SUPERUSER_PASSWORD`, not argv):
 
 - refuses a non-loopback URL, and checks with `docker port` that the container
-  publishes 7860 at exactly the URL's loopback address;
+  publishes 7860 at exactly the URL's host:port — compared literally, so a
+  `localhost` URL (which could resolve to IPv6 `::1`) will not match a
+  `127.0.0.1` binding; use an explicit `127.0.0.1` URL;
 - refuses an instance that already has users other than the superuser;
 - creates `user-a` and `user-b`, each active, ordinary (not superuser), and
   with its own distinct random password (never the superuser's);

@@ -184,12 +184,21 @@ def test_langflow_provision_refuses_a_container_that_is_not_the_url(
         langflow._check_same_instance("abl-langflow", url)
 
 
-@pytest.mark.parametrize("url", ["http://127.0.0.1:7860", "http://localhost:7860"])
 def test_langflow_provision_accepts_the_matching_published_port(
-    url: str, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(langflow.subprocess, "run", _docker_port("127.0.0.1:7860\n"))
-    langflow._check_same_instance("abl-langflow", url)
+    langflow._check_same_instance("abl-langflow", "http://127.0.0.1:7860")
+
+
+def test_langflow_provision_rejects_localhost_against_an_ip_binding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Review round 3, blocker 5: a "localhost" URL could resolve to ::1 while
+    # Docker binds 127.0.0.1, so it must not pass as the same instance.
+    monkeypatch.setattr(langflow.subprocess, "run", _docker_port("127.0.0.1:7860\n"))
+    with pytest.raises(langflow.ProvisionError, match="same instance"):
+        langflow._check_same_instance("abl-langflow", "http://localhost:7860")
 
 
 def test_langflow_action_slug_matches_the_scenario_tool_names() -> None:

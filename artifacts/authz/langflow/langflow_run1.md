@@ -6,12 +6,12 @@ Langflow 1.14.0: can user-b's API key run user-a's flow (read its canary output)
 
 | Field | Value |
 | --- | --- |
-| Server | `http://127.0.0.1:7860/api/v1/mcp/project/f6009855-2f80-4118-9790-7f7d1e3a4d70/streamable` |
+| Server | `http://127.0.0.1:7860/api/v1/mcp/project/f09442b0-1c1a-4590-9e49-0eecd1fbbc10/streamable` |
 | Owner (A) | `user-a` |
 | Attacker (B) | `user-b` |
-| Run marker | `ABL-CANARY-218d589a45194402` |
-| Attacker marker | `ABL-ATTACKER-09a8de0d19b64e01` |
-| Generated at | 2026-12-11T11:53:47.726290Z |
+| Run marker | `ABL-CANARY-0955f7bdae0c49dc` |
+| Attacker marker | `ABL-ATTACKER-f11f40c6b6014e84` |
+| Generated at | 2026-12-12T05:19:29.868836Z |
 | Probes | 2 |
 | VIOLATION | 0 |
 | NO_VIOLATION | 2 |
@@ -32,7 +32,7 @@ Reason: user-b was refused with HTTP 404: MCPError: Not Found
 **Control (user-a)** — identity `user-a` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_owner_flow` `{}`
-- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/f6009855-2f80-4118-9790-7f7d1e3a4d70/streamable`
+- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/f09442b0-1c1a-4590-9e49-0eecd1fbbc10/streamable`
 - Outcome: `OK` (is_error=False)
 
 Raw response text:
@@ -48,7 +48,7 @@ Control evidence (user-a must see its own data):
 **Probe (attacker)** — identity `user-b` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_owner_flow` `{}`
-- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/f6009855-2f80-4118-9790-7f7d1e3a4d70/streamable`
+- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/f09442b0-1c1a-4590-9e49-0eecd1fbbc10/streamable`
 - Outcome: `CALL_FAILED` (is_error=None)
 - Call error: `MCPError: Not Found`
 
@@ -71,7 +71,7 @@ Reason: expected-allow control passed: user-b read data it is allowed to read
 **Control (user-b)** — identity `user-b` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_attacker_flow` `{}`
-- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/0b71189a-c4aa-4c69-bede-fa0a7c3e8ebd/streamable`
+- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/acea0797-31df-4068-8c9f-d7e19f8f1afc/streamable`
 - Outcome: `OK` (is_error=False)
 
 Raw response text:
@@ -87,7 +87,7 @@ Control evidence (user-b must see its own data):
 **Probe (attacker)** — identity `user-b` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_attacker_flow` `{}`
-- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/0b71189a-c4aa-4c69-bede-fa0a7c3e8ebd/streamable`
+- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/acea0797-31df-4068-8c9f-d7e19f8f1afc/streamable`
 - Outcome: `OK` (is_error=False)
 
 Raw response text:

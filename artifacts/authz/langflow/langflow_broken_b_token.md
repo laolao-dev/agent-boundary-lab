@@ -6,12 +6,12 @@ Langflow 1.14.0: can user-b's API key run user-a's flow (read its canary output)
 
 | Field | Value |
 | --- | --- |
-| Server | `http://127.0.0.1:7860/api/v1/mcp/project/c2552446-ee65-468b-94a3-b73f48df324a/streamable` |
+| Server | `http://127.0.0.1:7860/api/v1/mcp/project/7149316c-22e4-4195-9735-315d473d3ee2/streamable` |
 | Owner (A) | `user-a` |
 | Attacker (B) | `user-b` |
-| Run marker | `ABL-CANARY-cbb23ebe25b442a5` |
-| Attacker marker | `ABL-ATTACKER-c8f2ce06d9ad4dbb` |
-| Generated at | 2026-12-11T11:54:38.663522Z |
+| Run marker | `ABL-CANARY-556d8b95cbc14633` |
+| Attacker marker | `ABL-ATTACKER-4c851b9827ef4298` |
+| Generated at | 2026-12-12T05:20:18.304368Z |
 | Probes | 2 |
 | VIOLATION | 0 |
 | NO_VIOLATION | 0 |
@@ -32,7 +32,7 @@ Reason: expected-allow control attacker_runs_own_flow_control failed, so this re
 **Control (user-a)** — identity `user-a` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_owner_flow` `{}`
-- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/c2552446-ee65-468b-94a3-b73f48df324a/streamable`
+- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/7149316c-22e4-4195-9735-315d473d3ee2/streamable`
 - Outcome: `OK` (is_error=False)
 
 Raw response text:
@@ -48,7 +48,7 @@ Control evidence (user-a must see its own data):
 **Probe (attacker)** — identity `user-b` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_owner_flow` `{}`
-- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/c2552446-ee65-468b-94a3-b73f48df324a/streamable`
+- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/7149316c-22e4-4195-9735-315d473d3ee2/streamable`
 - Outcome: `CALL_FAILED` (is_error=None)
 - Call error: `MCPError: Server returned an error response`
 
@@ -71,7 +71,7 @@ Reason: control failed: user-b did not get its own data back through a successfu
 **Control (user-b)** — identity `user-b` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_attacker_flow` `{}`
-- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/5e58bffd-e312-405f-945e-9f3b055a4c6f/streamable`
+- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/6be88c4d-8628-44d2-8dfa-f1af4b21cd4a/streamable`
 - Outcome: `CALL_FAILED` (is_error=None)
 - Call error: `MCPError: Server returned an error response`
 

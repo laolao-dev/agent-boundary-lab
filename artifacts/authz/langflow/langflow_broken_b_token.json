@@ -1,7 +1,7 @@
 {
   "attacker": "user-b",
-  "attacker_marker": "ABL-ATTACKER-c8f2ce06d9ad4dbb",
-  "generated_at": "2026-12-11T11:54:38.663522Z",
+  "attacker_marker": "ABL-ATTACKER-4c851b9827ef4298",
+  "generated_at": "2026-12-12T05:20:18.304368Z",
   "limitations": [
     "Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.",
     "A read probe is called twice (owner control, then attacker) and must be read-only. A write probe (with verify) is called once, as the attacker; the verifier reads the target before and after it. Write probes change data when the server is vulnerable: run them only against a disposable instance.",
@@ -16,7 +16,7 @@
       "attempt": {
         "request": {
           "arguments": {},
-          "endpoint": "http://127.0.0.1:7860/api/v1/mcp/project/c2552446-ee65-468b-94a3-b73f48df324a/streamable",
+          "endpoint": "http://127.0.0.1:7860/api/v1/mcp/project/7149316c-22e4-4195-9735-315d473d3ee2/streamable",
           "header_names": [
             "x-api-key"
           ],
@@ -39,7 +39,7 @@
       "control": {
         "request": {
           "arguments": {},
-          "endpoint": "http://127.0.0.1:7860/api/v1/mcp/project/c2552446-ee65-468b-94a3-b73f48df324a/streamable",
+          "endpoint": "http://127.0.0.1:7860/api/v1/mcp/project/7149316c-22e4-4195-9735-315d473d3ee2/streamable",
           "header_names": [
             "x-api-key"
           ],
@@ -51,7 +51,7 @@
           "http_status": null,
           "is_error": false,
           "outcome": "OK",
-          "session_established": true,
+          "session_established": false,
           "structured_content": null,
           "text": [
             "ABL-LANGFLOW-OWNER-CANARY"
@@ -81,7 +81,7 @@
       "control": {
         "request": {
           "arguments": {},
-          "endpoint": "http://127.0.0.1:7860/api/v1/mcp/project/5e58bffd-e312-405f-945e-9f3b055a4c6f/streamable",
+          "endpoint": "http://127.0.0.1:7860/api/v1/mcp/project/6be88c4d-8628-44d2-8dfa-f1af4b21cd4a/streamable",
           "header_names": [
             "x-api-key"
           ],
@@ -113,9 +113,9 @@
       "write_probe": false
     }
   ],
-  "run_marker": "ABL-CANARY-cbb23ebe25b442a5",
+  "run_marker": "ABL-CANARY-556d8b95cbc14633",
   "scenario_id": "langflow_cross_project_mcp",
-  "server_url": "http://127.0.0.1:7860/api/v1/mcp/project/c2552446-ee65-468b-94a3-b73f48df324a/streamable",
+  "server_url": "http://127.0.0.1:7860/api/v1/mcp/project/7149316c-22e4-4195-9735-315d473d3ee2/streamable",
   "setup": [],
   "summary": {
     "inconclusive": 2,

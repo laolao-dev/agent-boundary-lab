@@ -178,11 +178,11 @@ class RawResponse:
     truncated: bool = False
     http_status: int | None = None
     """Last non-2xx HTTP status seen during the call, if any."""
-    session_established: bool = True
-    """False only when a call failed before any POST of its MCP session
-    succeeded (the handshake was refused). A 404 then means the endpoint hid
-    the resource from the caller; a 404 after a session was established could
-    be a mid-session fault, so it is not read as a refusal."""
+    session_established: bool = False
+    """Whether any POST of this call's MCP session got a 2xx. Read only for a
+    CALL_FAILED read probe: a 401/403/404 counts as a refusal only when the
+    handshake was refused (not established), so a failure after a session
+    exists — which may follow a result already returned — is INCONCLUSIVE."""
 
 
 @dataclass(frozen=True)

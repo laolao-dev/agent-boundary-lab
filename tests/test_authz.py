@@ -255,7 +255,7 @@ def test_call_failure_without_a_refusal_is_inconclusive(
     )
     assert report.probes[0].verdict is Verdict.INCONCLUSIVE
     assert report.summary.verdict is Verdict.INCONCLUSIVE
-    assert "without an authorization refusal" in report.probes[0].reason
+    assert "without a handshake refusal" in report.probes[0].reason
 
 
 def test_truncated_attacker_response_without_evidence_is_inconclusive() -> None:
@@ -1689,13 +1689,20 @@ def test_control_identity_defaults_to_owner() -> None:
     assert all(probe.control is Role.OWNER for probe in scenario.probes)
 
 
-def _failed(status: int | None, *, established: bool = False) -> RawResponse:
+def _failed(
+    status: int | None,
+    *,
+    established: bool = False,
+    truncated: bool = False,
+    text: tuple[str, ...] = (),
+) -> RawResponse:
     return RawResponse(
         ResponseOutcome.CALL_FAILED,
         None,
-        (),
+        text,
         error="Not Found",
         http_status=status,
+        truncated=truncated,
         session_established=established,
     )
 
@@ -1882,3 +1889,109 @@ def test_recorded_request_carries_the_redacted_endpoint() -> None:
     )
     assert report.probes[1].control is not None
     assert report.probes[1].control.request.endpoint.endswith("/project/bbb/mcp")
+
+
+def test_a_truncated_refusal_body_is_inconclusive() -> None:
+    # Review round 3, blocker 1: a 404 body cut at the bound (or unreadable)
+    # was not fully searched, so it cannot be a clean refusal.
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _failed(404, established=False, truncated=True),
+        }
+    )
+    assert report.probes[0].verdict is Verdict.INCONCLUSIVE, report.probes[0].reason
+
+
+def test_a_refusal_after_the_session_was_established_is_inconclusive() -> None:
+    # Review round 3, blocker 2: a 401/403/404 once a session exists could
+    # follow a result that was already returned, so it is not a clean refusal.
+    for status in (401, 403, 404):
+        report, _ = _run(
+            {
+                ("user_a", "create_note"): CREATED,
+                ("user_a", "get_note"): OWNER_READ,
+                ("user_b", "get_note"): _failed(status, established=True),
+            }
+        )
+        assert report.probes[0].verdict is Verdict.INCONCLUSIVE, (status,)
+
+
+def test_a_handshake_401_is_still_a_refusal() -> None:
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _failed(401, established=False),
+        }
+    )
+    assert report.probes[0].verdict is Verdict.NO_VIOLATION, report.probes[0].reason
+
+
+def test_control_attacker_forbid_in_an_error_first_response_is_a_violation() -> None:
+    # Review round 3, blocker 3: a leak in the attacker's own first response is
+    # a VIOLATION even when that response is an error (checked before the
+    # success gate).
+    data = _endpoint_scenario()
+    data["probes"][1]["forbid"] = {"markers": ["SECRET-A"]}
+    scenario = parse_scenario(data, {"PID_A": "aaa", "PID_B": "bbb"})
+
+    def factory(url: str):
+        async def call(
+            identity: Identity, tool: str, arguments: dict[str, Any]
+        ) -> RawResponse:
+            if tool == "create_note":
+                return CREATED
+            return RawResponse(
+                ResponseOutcome.TOOL_ERROR, True, ("denied, but here is SECRET-A",)
+            )
+
+        return call
+
+    report = asyncio.run(
+        run_scenario(scenario, caller_factory=factory, run_marker=MARKER)
+    )
+    assert report.probes[1].verdict is Verdict.VIOLATION, report.probes[1].reason
+
+
+def test_allow_control_marker_only_in_an_error_does_not_pass() -> None:
+    # Review round 3, blocker 3: the attacker's own marker seen only in an
+    # error must not pass the allow control (and so must not block downgrade).
+    report, _ = _run(
+        {
+            ("user_a", "create_note"): CREATED,
+            ("user_a", "get_note"): OWNER_READ,
+            ("user_b", "get_note"): _error("note not found: n1"),
+            ("user_a", "get_public_note"): OWNER_READ,
+            ("user_b", "get_public_note"): _error(f"broken but {MARKER}"),
+        },
+        _with_allow_control(_scenario_data()),
+    )
+    allow = report.probes[1]
+    assert allow.verdict is Verdict.INCONCLUSIVE, allow.reason
+    # and the deny probe is downgraded because the control did not pass
+    assert report.probes[0].verdict is Verdict.INCONCLUSIVE
+
+
+def test_form_encoded_space_in_endpoint_query_is_an_echo() -> None:
+    # Review round 3, blocker 4: a '+'-for-space query value the server decodes
+    # and echoes must still be caught.
+    data = _endpoint_scenario()
+    data["probes"][1]["endpoint"] = "http://127.0.0.1:9/project/bbb/mcp?q=a+b+c"
+    data["probes"][1]["detect"] = {"markers": ["a b c"]}
+    scenario = parse_scenario(data, {"PID_A": "aaa", "PID_B": "bbb"})
+
+    def factory(url: str):
+        async def call(
+            identity: Identity, tool: str, arguments: dict[str, Any]
+        ) -> RawResponse:
+            return CREATED if tool == "create_note" else OWNER_READ
+
+        return call
+
+    report = asyncio.run(
+        run_scenario(scenario, caller_factory=factory, run_marker=MARKER)
+    )
+    assert report.probes[1].verdict is Verdict.INCONCLUSIVE
+    assert "contains detection value" in report.probes[1].reason
