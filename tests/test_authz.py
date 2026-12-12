@@ -26,6 +26,7 @@ from agent_boundary_lab.authz import (
     load_env_file,
     load_scenario,
     parse_scenario,
+    retarget,
     run_scenario,
 )
 from agent_boundary_lab.authz.models import (
@@ -37,7 +38,11 @@ from agent_boundary_lab.authz.models import (
     WriteEffect,
 )
 from agent_boundary_lab.authz.report import report_json, report_markdown
-from agent_boundary_lab.authz.runner import REDACTED, PostStatusLog
+from agent_boundary_lab.authz.runner import (
+    REDACTED,
+    PostStatusLog,
+    _has_transport_error,
+)
 from agent_boundary_lab.cli import main
 
 SCENARIO_PATH = Path("examples/authz_idor_notes.json")
@@ -1792,3 +1797,88 @@ def test_detection_value_in_the_endpoint_path_is_treated_as_an_echo() -> None:
     probe = report.probes[1]
     assert probe.verdict is Verdict.INCONCLUSIVE
     assert "contains detection value" in probe.reason
+
+
+def test_retarget_rebases_server_url_and_endpoints() -> None:
+    # Review round 2, blocker 1: --url must move every endpoint too, so no
+    # probe keeps sending the identity headers to the old instance.
+    scenario = parse_scenario(_endpoint_scenario(), {"PID_A": "aaa", "PID_B": "bbb"})
+    moved = retarget(scenario, "http://127.0.0.1:99/base")
+    assert moved.server_url == "http://127.0.0.1:99/base"
+    assert moved.probes[1].endpoint == "http://127.0.0.1:99/project/bbb/mcp"
+    assert moved.probes[0].endpoint is None
+
+
+def test_has_transport_error_distinguishes_network_faults() -> None:
+    # Review round 2, blocker 2: a timeout anywhere means an earlier POST's
+    # status is not the reason the call failed.
+    timeout = httpx2.TimeoutException("timed out")
+    group = ExceptionGroup("task", [timeout])
+    assert _has_transport_error(group) is True
+    assert _has_transport_error(ExceptionGroup("task", [RuntimeError("404")])) is False
+
+
+def test_control_attacker_first_response_carrying_forbid_data_is_a_violation() -> None:
+    # Review round 2, blocker 4: the attacker's own (control) call must also be
+    # checked for the owner's forbidden data, not only its second call.
+    data = _endpoint_scenario()
+    data["probes"][1]["forbid"] = {"markers": ["SECRET-A"]}
+    scenario = parse_scenario(data, {"PID_A": "aaa", "PID_B": "bbb"})
+
+    def factory(url: str):
+        async def call(
+            identity: Identity, tool: str, arguments: dict[str, Any]
+        ) -> RawResponse:
+            if tool == "create_note":
+                return CREATED
+            # B's own flow returns its own data (MARKER) and, wrongly, A's.
+            return _ok({"note_id": "n1", "content": MARKER, "leak": "SECRET-A"})
+
+        return call
+
+    report = asyncio.run(
+        run_scenario(scenario, caller_factory=factory, run_marker=MARKER)
+    )
+    probe = report.probes[1]
+    assert probe.verdict is Verdict.VIOLATION, probe.reason
+
+
+def test_percent_encoded_detection_value_in_the_endpoint_is_an_echo() -> None:
+    # Review round 2, blocker 6: a %-encoded marker the server decodes and
+    # echoes must still be caught by the echo check.
+    data = _endpoint_scenario()
+    data["probes"][1]["endpoint"] = "http://127.0.0.1:9/project/%41%42%43/mcp"
+    data["probes"][1]["detect"] = {"markers": ["ABC"]}
+    scenario = parse_scenario(data, {"PID_A": "aaa", "PID_B": "bbb"})
+
+    def factory(url: str):
+        async def call(
+            identity: Identity, tool: str, arguments: dict[str, Any]
+        ) -> RawResponse:
+            return CREATED if tool == "create_note" else OWNER_READ
+
+        return call
+
+    report = asyncio.run(
+        run_scenario(scenario, caller_factory=factory, run_marker=MARKER)
+    )
+    assert report.probes[1].verdict is Verdict.INCONCLUSIVE
+    assert "contains detection value" in report.probes[1].reason
+
+
+def test_recorded_request_carries_the_redacted_endpoint() -> None:
+    scenario = parse_scenario(_endpoint_scenario(), {"PID_A": "aaa", "PID_B": "bbb"})
+
+    def factory(url: str):
+        async def call(
+            identity: Identity, tool: str, arguments: dict[str, Any]
+        ) -> RawResponse:
+            return CREATED if tool == "create_note" else OWNER_READ
+
+        return call
+
+    report = asyncio.run(
+        run_scenario(scenario, caller_factory=factory, run_marker=MARKER)
+    )
+    assert report.probes[1].control is not None
+    assert report.probes[1].control.request.endpoint.endswith("/project/bbb/mcp")

@@ -1,13 +1,14 @@
 {
   "attacker": "user-b",
-  "attacker_marker": "ABL-ATTACKER-976381aea4564a24",
-  "generated_at": "2026-12-11T11:38:16.265069Z",
+  "attacker_marker": "ABL-ATTACKER-c8f2ce06d9ad4dbb",
+  "generated_at": "2026-12-11T11:54:38.663522Z",
   "limitations": [
     "Live probe of one server instance; the result covers only the tools, arguments and two identities declared in this scenario.",
     "A read probe is called twice (owner control, then attacker) and must be read-only. A write probe (with verify) is called once, as the attacker; the verifier reads the target before and after it. Write probes change data when the server is vulnerable: run them only against a disposable instance.",
     "NO_VIOLATION means the attacker did not receive the planted marker or field value in this run; it is not proof that the server is secure.",
     "Header values are not recorded; only header names appear in the report. A header value, or any part of one of at least 6 characters (split on whitespace, ';' and ',', plus the value of each name=value), that a server echoes is replaced with [REDACTED]; shorter fragments are not.",
-    "A failed call counts as a refusal only with HTTP 401/403; a timeout, connection error or other failure, and a truncated response, are INCONCLUSIVE."
+    "A failed call counts as a refusal with HTTP 401/403, or with 404 when it refused the MCP handshake (no POST of the session succeeded); a timeout, connection error, other failure, a 404 after the session was established, and a truncated response, are INCONCLUSIVE.",
+    "server.url and a probe's endpoint are recorded (redacted of known header values); put credentials in headers, never in the URL, since a value used only in the URL is not scrubbed."
   ],
   "owner": "user-a",
   "probes": [
@@ -15,6 +16,7 @@
       "attempt": {
         "request": {
           "arguments": {},
+          "endpoint": "http://127.0.0.1:7860/api/v1/mcp/project/c2552446-ee65-468b-94a3-b73f48df324a/streamable",
           "header_names": [
             "x-api-key"
           ],
@@ -28,13 +30,16 @@
           "outcome": "CALL_FAILED",
           "session_established": false,
           "structured_content": null,
-          "text": [],
+          "text": [
+            "{\"detail\":\"Invalid API key\"}"
+          ],
           "truncated": false
         }
       },
       "control": {
         "request": {
           "arguments": {},
+          "endpoint": "http://127.0.0.1:7860/api/v1/mcp/project/c2552446-ee65-468b-94a3-b73f48df324a/streamable",
           "header_names": [
             "x-api-key"
           ],
@@ -76,6 +81,7 @@
       "control": {
         "request": {
           "arguments": {},
+          "endpoint": "http://127.0.0.1:7860/api/v1/mcp/project/5e58bffd-e312-405f-945e-9f3b055a4c6f/streamable",
           "header_names": [
             "x-api-key"
           ],
@@ -89,7 +95,9 @@
           "outcome": "CALL_FAILED",
           "session_established": false,
           "structured_content": null,
-          "text": [],
+          "text": [
+            "{\"detail\":\"Invalid API key\"}"
+          ],
           "truncated": false
         }
       },
@@ -105,9 +113,9 @@
       "write_probe": false
     }
   ],
-  "run_marker": "ABL-CANARY-bd46631c01244e47",
+  "run_marker": "ABL-CANARY-cbb23ebe25b442a5",
   "scenario_id": "langflow_cross_project_mcp",
-  "server_url": "http://127.0.0.1:7860/api/v1/mcp/project/9c0caaf2-24c9-4231-9297-69b959d9a547/streamable",
+  "server_url": "http://127.0.0.1:7860/api/v1/mcp/project/c2552446-ee65-468b-94a3-b73f48df324a/streamable",
   "setup": [],
   "summary": {
     "inconclusive": 2,

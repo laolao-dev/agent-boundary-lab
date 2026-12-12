@@ -67,7 +67,8 @@ def _check_same_instance(container: str, url: str) -> None:
     instance the scenario will probe."""
     parsed = urlparse(url)
     host = "127.0.0.1" if parsed.hostname == "localhost" else parsed.hostname
-    wanted = f"{host}:{parsed.port or 80}"
+    default_port = 443 if parsed.scheme == "https" else 80
+    wanted = f"{host}:{parsed.port or default_port}"
     result = subprocess.run(
         ["docker", "port", container, "7860/tcp"],
         capture_output=True,

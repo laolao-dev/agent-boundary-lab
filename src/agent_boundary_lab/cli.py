@@ -5,7 +5,7 @@ import asyncio
 import json
 import sys
 from collections.abc import Sequence
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -19,6 +19,7 @@ from agent_boundary_lab.authz import (
     load_scenario,
     report_json,
     report_markdown,
+    retarget,
     run_scenario,
 )
 from agent_boundary_lab.langsmith_adapter import (
@@ -94,7 +95,7 @@ def _authz(
                 f"SCENARIO_VALIDATION_ERROR: --url: not http(s): {url}", file=sys.stderr
             )
             return 2
-        scenario = replace(scenario, server_url=url)
+        scenario = retarget(scenario, url)
     markdown = output.with_suffix(".md")
     # Checked before any call: a report must not overwrite the scenario, and
     # the JSON and Markdown copies must not overwrite each other.

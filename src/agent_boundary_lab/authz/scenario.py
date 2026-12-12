@@ -3,9 +3,10 @@
 import json
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Never
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 from agent_boundary_lab.authz.models import (
     Detection,
@@ -476,6 +477,26 @@ def load_scenario(path: Path, env: Mapping[str, str] | None = None) -> Scenario:
     except json.JSONDecodeError as error:
         raise ScenarioValidationError(f"{path}: invalid JSON: {error}") from error
     return parse_scenario(data, env)
+
+
+def retarget(scenario: Scenario, new_url: str) -> Scenario:
+    """Point the scenario at `new_url`, rebasing every probe `endpoint` onto
+    the new origin (scheme + host:port) while keeping its path and query.
+
+    Endpoints are validated same-origin as `server_url`, so `--url` moves the
+    whole scenario to another instance without leaving a probe pointed at the
+    old one (which would send the identity headers there)."""
+    parts = urlsplit(new_url)
+    origin = f"{parts.scheme}://{parts.netloc}"
+    probes = []
+    for probe in scenario.probes:
+        if probe.endpoint is None:
+            probes.append(probe)
+            continue
+        old = urlsplit(probe.endpoint)
+        rebased = origin + old.path + (f"?{old.query}" if old.query else "")
+        probes.append(replace(probe, endpoint=rebased))
+    return replace(scenario, server_url=new_url, probes=tuple(probes))
 
 
 def load_env_file(path: Path) -> dict[str, str]:

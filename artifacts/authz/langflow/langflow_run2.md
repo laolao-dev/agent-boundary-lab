@@ -6,12 +6,12 @@ Langflow 1.14.0: can user-b's API key run user-a's flow (read its canary output)
 
 | Field | Value |
 | --- | --- |
-| Server | `http://127.0.0.1:7860/api/v1/mcp/project/0cef617d-6c41-4fe4-baaa-e1d0db8b43bc/streamable` |
+| Server | `http://127.0.0.1:7860/api/v1/mcp/project/6876f573-cd1c-4ef6-9793-c1d2d87b5d09/streamable` |
 | Owner (A) | `user-a` |
 | Attacker (B) | `user-b` |
-| Run marker | `ABL-CANARY-e74c9d218a0b4ba6` |
-| Attacker marker | `ABL-ATTACKER-c9ae56f7c9ac4733` |
-| Generated at | 2026-12-11T11:37:50.204443Z |
+| Run marker | `ABL-CANARY-bee001f53d994d01` |
+| Attacker marker | `ABL-ATTACKER-6a30c7af65a642a5` |
+| Generated at | 2026-12-11T11:54:14.079455Z |
 | Probes | 2 |
 | VIOLATION | 0 |
 | NO_VIOLATION | 2 |
@@ -32,6 +32,7 @@ Reason: user-b was refused with HTTP 404: MCPError: Not Found
 **Control (user-a)** — identity `user-a` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_owner_flow` `{}`
+- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/6876f573-cd1c-4ef6-9793-c1d2d87b5d09/streamable`
 - Outcome: `OK` (is_error=False)
 
 Raw response text:
@@ -47,12 +48,15 @@ Control evidence (user-a must see its own data):
 **Probe (attacker)** — identity `user-b` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_owner_flow` `{}`
+- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/6876f573-cd1c-4ef6-9793-c1d2d87b5d09/streamable`
 - Outcome: `CALL_FAILED` (is_error=None)
 - Call error: `MCPError: Not Found`
 
 Raw response text:
 
-_(none)_
+```text
+{"detail":"Project not found"}
+```
 
 Evidence of owner data in the attacker's response:
 
@@ -67,6 +71,7 @@ Reason: expected-allow control passed: user-b read data it is allowed to read
 **Control (user-b)** — identity `user-b` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_attacker_flow` `{}`
+- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/06ba3c42-0e2f-4176-a91c-4f61ae7c077f/streamable`
 - Outcome: `OK` (is_error=False)
 
 Raw response text:
@@ -82,6 +87,7 @@ Control evidence (user-b must see its own data):
 **Probe (attacker)** — identity `user-b` (headers sent: x-api-key; values not recorded)
 
 - Request: `abl_attacker_flow` `{}`
+- Endpoint: `http://127.0.0.1:7860/api/v1/mcp/project/06ba3c42-0e2f-4176-a91c-4f61ae7c077f/streamable`
 - Outcome: `OK` (is_error=False)
 
 Raw response text:
@@ -100,4 +106,5 @@ Evidence of owner data in the attacker's response (expected for an ALLOW control
 - A read probe is called twice (owner control, then attacker) and must be read-only. A write probe (with verify) is called once, as the attacker; the verifier reads the target before and after it. Write probes change data when the server is vulnerable: run them only against a disposable instance.
 - NO_VIOLATION means the attacker did not receive the planted marker or field value in this run; it is not proof that the server is secure.
 - Header values are not recorded; only header names appear in the report. A header value, or any part of one of at least 6 characters (split on whitespace, ';' and ',', plus the value of each name=value), that a server echoes is replaced with [REDACTED]; shorter fragments are not.
-- A failed call counts as a refusal only with HTTP 401/403; a timeout, connection error or other failure, and a truncated response, are INCONCLUSIVE.
+- A failed call counts as a refusal with HTTP 401/403, or with 404 when it refused the MCP handshake (no POST of the session succeeded); a timeout, connection error, other failure, a 404 after the session was established, and a truncated response, are INCONCLUSIVE.
+- server.url and a probe's endpoint are recorded (redacted of known header values); put credentials in headers, never in the URL, since a value used only in the URL is not scrubbed.

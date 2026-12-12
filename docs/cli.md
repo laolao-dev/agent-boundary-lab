@@ -53,12 +53,14 @@ probe may set `"control": "attacker"` to make that pre-check call as the
 attacker instead of the owner (default `"owner"`): an expected-allow control
 over the attacker's own, separately-addressed resource needs this, since the
 owner cannot reach it.
-The attacker counts as refused only on a tool error or when the last HTTP POST
-of its call got 401/403 (a read probe also accepts 404: the control reached the
-data at the same endpoint, so a 404 to the attacker is the server hiding the
-resource, as Langflow hides another user's project, not a missing endpoint); a
-timeout, connection error, other HTTP failure or truncated response is
-`INCONCLUSIVE`. Owner data inside any error text,
+The attacker counts as refused on a tool error or when the HTTP POST of its
+call got 401/403. A read probe also accepts 404, but only when it refused the
+MCP handshake (no POST of the session succeeded): the control reached the data
+at the same endpoint, so such a 404 is the server hiding the resource (as
+Langflow hides another user's project), not a missing endpoint. A 404 after the
+session was established, a timeout, a connection error, other HTTP failure or a
+truncated response is `INCONCLUSIVE`. A tool result that already arrived is not
+discarded if tearing the session down then fails. Owner data inside any error text,
 including a refused call's, is still a `VIOLATION`. A probe whose request already contains a detection value (a
 marker or field value the server could echo) is `INCONCLUSIVE` without being
 sent. A scenario whose two identities send the same credentials is rejected.
@@ -140,11 +142,20 @@ call); values are never printed. Only run a scenario whose `server.url` you
 trust with the env file's credentials.
 
 A probe may set `endpoint` to its own MCP URL, overriding `server.url` for both
-its control and attacker calls. Use it when the resource owner is encoded in the
-URL rather than in a header — for example a per-project endpoint
+its control and attacker calls. It must be the **same origin** (scheme and
+host:port) as `server.url`, so the identity headers are never sent to another
+host; only the path and query may differ. Use it when the resource owner is
+encoded in the URL rather than in a header — for example a per-project endpoint
 `.../mcp/project/${PROJECT_A}/streamable` for the deny probe and
 `.../project/${PROJECT_B}/streamable` for the attacker's own-resource control
-(which also sets `"control": "attacker"`).
+(which also sets `"control": "attacker"`). `--url` retargets the whole scenario:
+it replaces `server.url` and rebases every `endpoint` onto the new origin,
+keeping each path, so no probe is left pointing at the old instance.
+
+Put credentials in **headers**, never in `server.url` or `endpoint`: those URLs
+are recorded in the report (with known header values redacted), but a secret
+placed only in the URL is not scrubbed. `server.url` and `endpoint` do accept
+`${NAME}` for non-secret, per-deployment ids such as a project id.
 
 The JSON report (default `artifacts/authz_report.json`) and a Markdown copy
 with the same stem record each request (header names only, never values), the

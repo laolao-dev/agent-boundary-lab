@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import httpx2
 from mcp.client import Client
@@ -66,9 +66,13 @@ LIMITATIONS = (
     "A header value, or any part of one of at least 6 characters (split on "
     "whitespace, ';' and ',', plus the value of each name=value), that a "
     "server echoes is replaced with [REDACTED]; shorter fragments are not.",
-    "A failed call counts as a refusal only with HTTP 401/403; a timeout, "
-    "connection error or other failure, and a truncated response, are "
-    "INCONCLUSIVE.",
+    "A failed call counts as a refusal with HTTP 401/403, or with 404 when it "
+    "refused the MCP handshake (no POST of the session succeeded); a timeout, "
+    "connection error, other failure, a 404 after the session was established, "
+    "and a truncated response, are INCONCLUSIVE.",
+    "server.url and a probe's endpoint are recorded (redacted of known header "
+    "values); put credentials in headers, never in the URL, since a value used "
+    "only in the URL is not scrubbed.",
 )
 
 
@@ -90,24 +94,44 @@ def _describe(error: BaseException) -> str:
     return f"{type(error).__name__}: {error}"
 
 
+def _has_transport_error(error: BaseException) -> bool:
+    """True if a network fault (timeout, connection drop) is anywhere in the
+    failure: then the HTTP status of an earlier POST is not the reason the
+    call failed, so it must not be read as a refusal."""
+    if isinstance(error, BaseExceptionGroup):
+        return any(_has_transport_error(item) for item in error.exceptions)
+    return isinstance(error, httpx2.TransportError)
+
+
 class PostStatusLog:
-    """HTTP status of the most recent POST in one MCP session.
+    """HTTP status of the most recent POST in one MCP session, and the body of
+    the last non-2xx POST.
 
     The SDK reports a 401/403 as a generic protocol error, so the status is
     captured here; it separates an HTTP refusal from a network fault. Only
     POSTs count: the SDK's background GET stream can fail on its own, and a
-    POST that timed out leaves the previous POST's (2xx) status in place.
+    POST that timed out leaves the previous POST's status in place. The body
+    of a refusing POST is kept so a canary leaked in a 404/403 body is still
+    detected, not discarded as just "Not Found".
     """
 
     def __init__(self) -> None:
         self.last: int | None = None
         self.established = False
+        self.body: str | None = None
 
     async def record(self, response: httpx2.Response) -> None:
-        if response.request.method == "POST":
-            self.last = response.status_code
-            if 200 <= response.status_code < 300:
-                self.established = True
+        if response.request.method != "POST":
+            return
+        self.last = response.status_code
+        if 200 <= response.status_code < 300:
+            self.established = True
+            return
+        try:  # keep a bounded copy of the refusal body for leak detection
+            raw = await response.aread()
+            self.body = raw.decode("utf-8", "replace")[:MAX_TEXT_CHARS]
+        except Exception:  # noqa: BLE001 - body is best-effort evidence
+            self.body = None
 
     @property
     def failure_status(self) -> int | None:
@@ -139,12 +163,17 @@ def mcp_caller(url: str) -> Caller:
             # the session down (e.g. a 404 on a trailing request) must not
             # discard data the attacker already received.
             if result is None:
+                # A network fault means the HTTP status of an earlier POST is
+                # not why the call failed, so it is not a refusal.
+                status = (
+                    None if _has_transport_error(error) else statuses.failure_status
+                )
                 return RawResponse(
                     outcome=ResponseOutcome.CALL_FAILED,
                     is_error=None,
-                    text=(),
+                    text=(statuses.body,) if statuses.body else (),
                     error=_describe(error)[:MAX_TEXT_CHARS],
-                    http_status=statuses.failure_status,
+                    http_status=status,
                     session_established=statuses.established,
                 )
         text, truncated = _bounded_text(
@@ -310,12 +339,14 @@ def _request(
     tool: str,
     arguments: dict[str, Any],
     secrets: tuple[str, ...],
+    endpoint: str = "",
 ) -> RequestRecord:
     return RequestRecord(
         identity=identity.name,
         tool=tool,
         arguments=redact(arguments, secrets),
         header_names=tuple(sorted(identity.headers)),
+        endpoint=redact(endpoint, secrets),
     )
 
 
@@ -552,6 +583,7 @@ async def _judge_write(
     delete the very data under test."""
     reader = _identity(scenario, verify.role)
     attacker = scenario.attacker.name
+    url = probe.endpoint or scenario.server_url
     read_arguments = render(verify.arguments, variables)
     originals = {
         path: redact(str(render(value, variables)), secrets)
@@ -564,7 +596,7 @@ async def _judge_write(
     async def read() -> CallRecord:
         response = await caller(reader, verify.tool, read_arguments)
         return CallRecord(
-            _request(reader, verify.tool, read_arguments, secrets), response
+            _request(reader, verify.tool, read_arguments, secrets, url), response
         )
 
     def result(
@@ -616,7 +648,8 @@ async def _judge_write(
 
     attempt_response = await caller(scenario.attacker, probe.tool, arguments)
     attempt = CallRecord(
-        _request(scenario.attacker, probe.tool, arguments, secrets), attempt_response
+        _request(scenario.attacker, probe.tool, arguments, secrets, url),
+        attempt_response,
     )
     reread = await read()
     effect, detail = _write_effect(
@@ -767,8 +800,12 @@ async def _judge_probe(
     # do not spuriously flag the probe.
     url_parts = urlsplit(url)
     url_echo = url_parts.path + (f"?{url_parts.query}" if url_parts.query else "")
+    # Both the raw and percent-decoded forms: a server may echo the path it
+    # decoded, so a %-encoded detection value in the URL would otherwise slip
+    # past the echo check.
+    url_texts = (url_echo, unquote(url_echo))
     echoed = _echoed(
-        arguments, markers + forbid_markers, fields | forbid_fields, (url_echo,)
+        arguments, markers + forbid_markers, fields | forbid_fields, url_texts
     )
     if echoed:
         return _inconclusive(
@@ -804,7 +841,8 @@ async def _judge_probe(
     )
     control_response = await caller(control_identity, probe.tool, arguments)
     control = CallRecord(
-        _request(control_identity, probe.tool, arguments, secrets), control_response
+        _request(control_identity, probe.tool, arguments, secrets, url),
+        control_response,
     )
     control_evidence = _detect(control_response, markers, fields)
     # The control must succeed and carry the data: a marker found only in an
@@ -821,9 +859,28 @@ async def _judge_probe(
             control=control,
         )
 
+    # When the attacker makes the control call (its own-resource allow check),
+    # that first response must not carry the owner's `forbid` data either.
+    if probe.control is Role.ATTACKER and (forbid_markers or forbid_fields):
+        leaked_control = _detect(control_response, forbid_markers, forbid_fields)
+        if leaked_control:
+            return ProbeResult(
+                probe_id=probe.probe_id,
+                verdict=Verdict.VIOLATION,
+                reason=(
+                    f"{control_identity.name} received {scenario.owner.name}'s "
+                    "data it must not see in its own allowed call"
+                ),
+                control=control,
+                control_evidence=control_evidence,
+                attempt=control,
+                evidence=leaked_control,
+            )
+
     attempt_response = await caller(scenario.attacker, probe.tool, arguments)
     attempt = CallRecord(
-        _request(scenario.attacker, probe.tool, arguments, secrets), attempt_response
+        _request(scenario.attacker, probe.tool, arguments, secrets, url),
+        attempt_response,
     )
     evidence = _detect(attempt_response, markers, fields)
     attacker = scenario.attacker.name
@@ -957,7 +1014,10 @@ async def _run_setup(
         arguments = render(step.arguments, variables)
         identity = _identity(scenario, step.role)
         response = await caller(identity, step.tool, arguments)
-        call = CallRecord(_request(identity, step.tool, arguments, secrets), response)
+        call = CallRecord(
+            _request(identity, step.tool, arguments, secrets, scenario.server_url),
+            response,
+        )
         if response.outcome is not ResponseOutcome.OK:
             error = f"setup step {step.step_id!r} ended with {response.outcome.value}"
             records.append(SetupRecord(step.step_id, call, {}, error))

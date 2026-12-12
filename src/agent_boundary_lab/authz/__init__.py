@@ -13,6 +13,7 @@ from agent_boundary_lab.authz.scenario import (
     load_env_file,
     load_scenario,
     parse_scenario,
+    retarget,
 )
 
 __all__ = [
@@ -26,5 +27,6 @@ __all__ = [
     "parse_scenario",
     "report_json",
     "report_markdown",
+    "retarget",
     "run_scenario",
 ]

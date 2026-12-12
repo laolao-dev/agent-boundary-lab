@@ -194,6 +194,9 @@ class RequestRecord:
     tool: str
     arguments: dict[str, Any]
     header_names: tuple[str, ...]
+    endpoint: str = ""
+    """The URL this call was sent to (redacted), so the report shows which
+    endpoint each identity actually reached, not only the default server_url."""
 
 
 @dataclass(frozen=True)

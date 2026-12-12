@@ -30,6 +30,8 @@ def _call(label: str, call: CallRecord | None) -> list[str]:
         f"`{json.dumps(request.arguments, ensure_ascii=False)}`",
         f"- Outcome: `{response.outcome.value}` (is_error={response.is_error})",
     ]
+    if request.endpoint:
+        lines.insert(3, f"- Endpoint: `{request.endpoint}`")
     if response.error:
         lines.append(f"- Call error: `{response.error}`")
     if response.truncated:
