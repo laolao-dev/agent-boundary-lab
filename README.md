@@ -7,13 +7,17 @@ It targets [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)
 **MCP07:2025 – Insufficient Authentication & Authorization** (the list is in
 beta).
 
-**Status:** Public alpha. The latest prerelease is `v0.4.0-alpha` (package
-`0.4.0a1`). On top of `v0.3.0-alpha`, which added `abl authz`, it adds a
-second real target, Gitea + gitea-mcp, and three scenario features:
-`verify.effect` on write controls, `forbid` on read controls and `check` on
-setup steps (see [docs/cli.md](docs/cli.md)). The `v0.1.0-alpha`,
-`v0.2.0-alpha`, `v0.2.1-alpha` and `v0.3.0-alpha` prereleases and their
-artifacts remain historical.
+**Status:** Public alpha. The latest prerelease is `v0.5.0-alpha` (package
+`0.5.0a1`). On top of `v0.4.0-alpha`, it adds a third real target, Langflow,
+whose built-in MCP server does its own per-project isolation, and four
+scenario features: a per-probe `endpoint` that must share `server.url`'s
+scheme and host:port, `${NAME}` expansion in `server.url` and `endpoint`,
+`"control": "attacker"` on expected-allow probes, and refusal detection at
+the MCP handshake (HTTP 401/403/404 before a session is established) (see
+[docs/cli.md](docs/cli.md)). `v0.4.0-alpha` added the second real target,
+Gitea + gitea-mcp, with `verify.effect`, `forbid` and setup `check`;
+`v0.3.0-alpha` added `abl authz`. The `v0.1.0-alpha` to `v0.4.0-alpha`
+prereleases and their artifacts remain historical.
 
 ## 30-second reproduction
 
@@ -70,7 +74,7 @@ Otherwise a re-read whose views disagree makes the probe `INCONCLUSIVE`.
 | IDOR notes server (`targets/idor_notes_server`) | Self-built, deliberately vulnerable, plus a `--fixed` variant | [`VIOLATION`](artifacts/authz/idor_notes_vulnerable.md) (vulnerable) / [`NO_VIOLATION`](artifacts/authz/idor_notes_fixed.md) (`--fixed`) |
 | Memos 26.11.3 (local Docker, built-in MCP server) | Open-source app, pinned image digest | Read (get, list, filtered list of a PRIVATE memo): `NO_VIOLATION`; write (update, delete of a PRIVATE memo): `NO_VIOLATION`. Two fresh-container runs each, consistent. [Results and untested scope](artifacts/authz/memos/README.md) |
 | Gitea 28.4.0 via gitea-mcp 1.13.0 (local Docker, official MCP server, per-request token) | Open-source app, pinned image digests | Read (file, repo, issue, comments, issue list, repo and issue search on a PRIVATE repo): `NO_VIOLATION`; write (create an issue in, edit a comment and a file of a PRIVATE repo): `NO_VIOLATION`. Each read tool and write method also has a passing control on data user-b may use. 20 probes (10 deny: 7 reads, 3 writes; 7 read controls; 3 write controls), two fresh-instance runs, consistent. [Results and untested scope](artifacts/authz/gitea/README.md) |
-| Langflow 1.14.0 (local Docker, built-in per-project MCP server; the MCP layer does the isolation, owner in the URL) | Open-source app, pinned image digest | user-b's API key on user-a's project MCP endpoint is refused with HTTP 404 (the project is hidden): `NO_VIOLATION`, with a passing control that user-b can reach its own project. Two fresh-instance runs, consistent. [Results and untested scope](artifacts/authz/langflow/README.md) |
+| Langflow 1.14.0 (local Docker, built-in per-project MCP server; the MCP layer does the isolation, owner in the URL) | Open-source app, pinned image digest | user-b's API key on user-a's project MCP endpoint is refused at the MCP handshake with HTTP 404 (the project is hidden): `NO_VIOLATION`, with a passing control that user-b can reach its own project. Two fresh-instance runs, consistent. [Results and untested scope](artifacts/authz/langflow/README.md) |
 
 A `NO_VIOLATION` covers only the tools, arguments and identities in the
 scenario; it is not proof that a server is secure.
